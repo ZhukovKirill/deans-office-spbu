@@ -1,6 +1,6 @@
 import { test, expect, type Page } from './test';
-async function login(page: Page, account: 'student1' | 'student2' | 'dean1' | 'staff') {
-  const password = process.env[account === 'dean1' || account === 'staff' ? 'DEMO_STAFF_PASSWORD' : account === 'student1' ? 'DEMO_PASSWORD1' : 'DEMO_PASSWORD2'];
+async function login(page: Page, account: 'student1' | 'student2' | 'staff') {
+  const password = process.env[account === 'staff' ? 'DEMO_STAFF_PASSWORD' : account === 'student1' ? 'DEMO_PASSWORD1' : 'DEMO_PASSWORD2'];
   if (!password) throw new Error('Demo password required');
   await page.goto('/login'); await page.getByLabel('Электронная почта').fill(account + '@demo.invalid');
   await page.getByLabel('Пароль', { exact: true }).fill(password); await page.getByRole('button', { name: 'Войти', exact: true }).click();
@@ -11,22 +11,17 @@ async function post(page: Page, url: string, data: unknown) {
   const response = await page.request.post(url, { data, headers: { 'X-CSRF-TOKEN': token.token } });
   expect(response.ok(), `${url} returned ${response.status()}`).toBeTruthy(); return response;
 }
-test('live: request notifications persist and announcement publication requires permission', async ({ browser }) => {
+test('live: submissions do not trigger approval notifications and announcement publication requires permission', async ({ browser }) => {
   test.setTimeout(90000);
-  const contexts = await Promise.all([360, 1280, 360, 1280].map(width => browser.newContext({ viewport: { width, height: 900 } })));
+  const contexts = await Promise.all([360, 360, 1280].map(width => browser.newContext({ viewport: { width, height: 900 } })));
   try {
-    const [student, staff, other, teacher] = await Promise.all(contexts.map(c => c.newPage()));
-    await login(student, 'student1'); await login(staff, 'dean1'); await login(other, 'student2');
-    const request = await (await post(student, '/api/requests/student', { operationId: crypto.randomUUID(), input: { kind: 'certificate', place: 'Для проверки уведомлений', copies: 1 } })).json();
-    await post(staff, `/api/requests/staff/${request.id}/status`, { version: 1, status: 'in_review' });
-    await post(staff, `/api/requests/staff/${request.id}/status`, { version: 2, status: 'ready' });
+    const [student, other, teacher] = await Promise.all(contexts.map(c => c.newPage()));
+    await login(student, 'student1'); await login(other, 'student2');
+    const request = await (await post(student, '/api/requests/student', { operationId: crypto.randomUUID(), input: { kind: 'dormitory', reason: 'Вопрос о заселении' } })).json();
+    expect(request.status).toBe('submitted');
     await student.goto('/student/notifications');
-    const item = student.locator('.notifications-feed > li').filter({ hasText: 'Заявка: Готова' }).filter({ has: student.locator(`a[href*="${request.id}"]`) });
-    await expect(item).toHaveCount(1); await item.getByRole('link', { name: 'Открыть заявку' }).click();
-    await expect(student).toHaveURL(new RegExp(request.id)); await expect(student.getByRole('region', { name: 'История заявки' })).toContainText('Готова');
-    await student.goto('/student/notifications'); await student.getByRole('button', { name: 'Отметить всё как прочитанное' }).click();
-    await expect(student.getByText('Непрочитанных: 0', { exact: true })).toBeVisible(); await student.reload();
-    await expect(student.getByText('Непрочитанных: 0', { exact: true })).toBeVisible();
+    const feed = await (await student.request.get('/api/notifications/student')).json();
+    expect(feed.items.some((item: { relatedId?: string }) => item.relatedId === request.id)).toBe(false);
     await login(teacher, 'staff');
     const title = 'Запрещённое объявление ' + crypto.randomUUID();
     const token = await (await teacher.request.get('/api/identity/csrf')).json();

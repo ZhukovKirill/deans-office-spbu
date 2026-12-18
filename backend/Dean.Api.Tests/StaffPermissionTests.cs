@@ -6,9 +6,9 @@ public class StaffPermissionTests
     public void Academic_grants_are_group_scoped_and_staff_role_alone_grants_nothing()
     {
         var university = Guid.NewGuid(); var group = Guid.NewGuid();
-        foreach (var permission in new[] { "grades.read", "journal.write", "grades.correct" })
+        foreach (var permission in new[] { "grades.read", "journal.write", "grades.write" })
         {
-            var actor = new Actor("staff", university, "Staff", ["Staff", "Dean"], null, [new(permission, group)]);
+            var actor = new Actor("staff", university, "Staff", ["Staff", "Teacher"], null, [new(permission, group)]);
             Assert.True(actor.Can(permission, university, group));
             Assert.False(actor.Can(permission, university, Guid.NewGuid()));
             Assert.False(actor.Can(permission, Guid.NewGuid(), group));

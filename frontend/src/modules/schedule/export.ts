@@ -46,12 +46,10 @@ export async function buildScheduleXlsx(schedule: ScheduleExport): Promise<Sched
   const period = category === "assessment" ? "Контрольные и экзамены за семестр" : mode === "today" ? "Занятия на сегодня" : "Занятия на выбранную неделю";
   const range = start === end ? dateLabel(start) : `${dateLabel(start)} – ${dateLabel(end)}`;
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Деканат";
+  workbook.creator = "Личный кабинет СПбГУ";
   workbook.created = now;
   workbook.title = title;
-  const origin = entity.personal
-    ? entity.isDemo ? "Демонстрационные данные — сохранены на сервере для учебного профиля." : entity.kind === "teacher" ? "Расписание преподавателя. Данные с сервера." : "Расписание учебной группы. Данные с сервера."
-    : entity.serverBacked ? "Общее расписание университета. Данные с сервера." : "Демонстрационные данные — не связаны с вашим профилем.";
+  const origin = "Санкт-Петербургский государственный университет";
   workbook.subject = `${period}: ${range}. ${origin}`;
   const sheet = workbook.addWorksheet("Расписание", {
     views: [{ state: "frozen", xSplit: 3, ySplit: 6, showGridLines: false }],
@@ -64,7 +62,7 @@ export async function buildScheduleXlsx(schedule: ScheduleExport): Promise<Sched
     sheet.mergeCells(index + 1, 1, index + 1, headers.length);
     const cell = sheet.getCell(index + 1, 1);
     cell.value = text;
-    cell.font = { name: "Arial", size: index === 0 ? 16 : 11, bold: index < 2, color: { argb: index === 2 ? "FF805300" : "FF111318" } };
+    cell.font = { name: "Arial", size: index === 0 ? 16 : 11, bold: index < 2, color: { argb: index === 2 ? "FF4A4A4A" : "FF111318" } };
     cell.alignment = { vertical: "middle", wrapText: true };
     sheet.getRow(index + 1).height = index === 0 ? 32 : 28;
   }
@@ -73,7 +71,7 @@ export async function buildScheduleXlsx(schedule: ScheduleExport): Promise<Sched
   header.height = 32;
   header.eachCell(cell => {
     cell.font = { name: "Arial", size: 11, bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0057E7" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF9F2D20" } };
     cell.alignment = { wrapText: true, vertical: "middle" };
   });
 
@@ -116,7 +114,7 @@ export async function buildScheduleXlsx(schedule: ScheduleExport): Promise<Sched
       }
     }
     const status = row.getCell(9);
-    status.font = { ...status.font, bold: true, color: { argb: change === "cancelled" || outcome === "absent" || outcome === "failed" ? "FFB42318" : outcome === "passed" ? "FF246338" : change === "rescheduled" ? "FF805300" : "FF111318" } };
+    status.font = { ...status.font, bold: true, color: { argb: change === "cancelled" || outcome === "absent" || outcome === "failed" ? "FFB42318" : outcome === "passed" ? "FF246338" : change === "rescheduled" ? "FF4A4A4A" : "FF111318" } };
     // Explicit wrapped heights also work in readers without automatic row fitting.
     let lines = 1;
     row.eachCell((cell, column) => {

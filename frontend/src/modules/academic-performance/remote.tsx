@@ -41,20 +41,17 @@ export function RequestFailure({
   error,
   retry,
   title = "Не удалось загрузить успеваемость",
-  hideDeniedForDean = false,
 }: {
   error: unknown;
   retry: () => void;
   title?: string;
-  hideDeniedForDean?: boolean;
 }) {
   if (error instanceof ApiError && error.status === 401)
     return <Navigate to="/login?expired=1" replace />;
   const denied = error instanceof ApiError && error.status === 403;
-  if (denied && hideDeniedForDean) return null;
   return <ErrorPanel
     title={denied ? "Нет доступа" : title}
-    message={denied ? "Нет разрешения на эти данные. Обратитесь к сотруднику деканата." : "Попробуйте ещё раз."}
+    message={denied ? "Нет разрешения на эти данные. Обратитесь к администратору." : "Попробуйте ещё раз."}
     traceId={error instanceof ApiError ? error.traceId : undefined}
     onRetry={denied ? undefined : retry}
   />;

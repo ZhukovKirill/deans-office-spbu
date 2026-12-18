@@ -127,7 +127,7 @@ for (const width of [360, 390, 768, 1024, 1280, 1440])
     }
     expect(
       await page.evaluate(() =>
-        document.fonts.check('16px "Inter Variable"', "Привет"),
+        document.fonts.check('16px "Open Sans"', "Привет"),
       ),
     ).toBeTruthy();
     expect(
@@ -272,7 +272,7 @@ for (const width of [360, 1280])
     expect(
       await page.evaluate(() =>
         Array.from(document.fonts).some(
-          (f) => f.family === "Inter Variable" && f.status === "loaded",
+          (f) => f.family === "Open Sans" && f.status === "loaded",
         ),
       ),
     ).toBeTruthy();

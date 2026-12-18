@@ -49,7 +49,7 @@ export function Page() {
 
   const { staff } = useSchedulePaths();
   const { session } = useSession();
-  const teacher = !!session?.roles.includes("Teacher") && !session.roles.includes("Dean") && !!session.permissions.some(p => p.permission === "schedule.write");
+  const teacher = !!session?.roles.includes("Teacher") && !!session.permissions.some(p => p.permission === "schedule.write");
 
 
   return <section className="schedule-page">

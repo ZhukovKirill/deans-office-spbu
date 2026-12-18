@@ -227,3 +227,31 @@ test("three views at six widths, keyboard, large text and no runtime errors", as
   ).toBeTruthy();
   expect(errors).toEqual([]);
 });
+
+test("semester chevron is centered between the current label and the right edge", async ({ page }) => {
+  await student(page);
+  await page.goto(url);
+  const select = page.getByRole("combobox", { name: "Семестр", exact: true });
+  await expect(select).toHaveValue("2026-autumn");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [360, 768, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const semester of ["2026-autumn", "2026-spring", "2027-spring"]) {
+      await select.selectOption(semester);
+      await expect(select).toHaveValue(semester);
+      const offsets = await page.locator(".academic-page-header .semester-control").evaluate(control => {
+        const label = control.querySelector(".semester-value")!;
+        const icon = control.querySelector("svg")!.getBoundingClientRect();
+        const edge = control.getBoundingClientRect().right - parseFloat(getComputedStyle(control).borderRightWidth);
+        return {
+          left: icon.left - label.getBoundingClientRect().right,
+          right: edge - icon.right,
+          clipped: label.scrollWidth > label.clientWidth,
+        };
+      });
+      expect(offsets.clipped).toBe(false);
+      expect(offsets.left).toBeGreaterThan(0);
+      expect(Math.abs(offsets.left - offsets.right)).toBeLessThan(1);
+    }
+  }
+});

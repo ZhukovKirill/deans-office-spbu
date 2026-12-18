@@ -19,21 +19,19 @@ import {
 } from "./api";
 import { RequestFailure, useRemote } from "./remote";
 import { finalLabel, type Discipline } from "./model";
+import { SemesterField } from "./SemesterField";
 import "./performance.css";
 
 export function StaffPage() {
   const [query] = useSearchParams();
   const { session } = useSession();
   const context = useRemote("staff-context", loadStaffContext);
-  const isDean = !!context.data?.roles.includes("Dean") || !!session?.roles.includes("Dean");
-  const teacherCanEditJournal = !!context.data?.roles.includes("Teacher") && !context.data.roles.includes("Dean")
-    && !!context.data.assignments.length && !!session?.permissions.some(p => p.permission === "journal.write");
-  const canJournal = isDean || teacherCanEditJournal;
-  const view = query.get("view");
-  const journal = canJournal && (view === "journal" || (view === null && isDean));
+  const canJournal = !!context.data?.roles.includes("Teacher") && !!context.data.assignments.length
+    && !!session?.permissions.some(p => p.permission === "journal.write");
+  const journal = canJournal && query.get("view") === "journal";
   return <div className="performance-staff">
-    <PageHeader title={journal ? "Журнал" : "Успеваемость"} action={!journal && canJournal && <Button asChild variant="outline"><Link to="?view=journal">Открыть журнал занятий</Link></Button>} />
-    {context.error ? <RequestFailure error={context.error} retry={context.retry} hideDeniedForDean={!!session?.roles.includes("Dean")} />
+    <PageHeader title={journal ? "Журнал" : "Успеваемость"} action={journal ? <Button asChild variant="outline"><Link to="?view=finals">Итоговые оценки</Link></Button> : canJournal && <Button asChild variant="outline"><Link to="?view=journal">Открыть журнал занятий</Link></Button>} />
+    {context.error ? <RequestFailure error={context.error} retry={context.retry} />
       : !context.data ? <Skeleton />
         : <>
           {journal
@@ -75,6 +73,10 @@ function FinalsPage() {
   const discipline = performance.data?.disciplines.find(
     (d) => d.id === courseId,
   );
+  const assigned = !!context.data?.roles.includes("Teacher") && !!context.data.assignments.some(
+    a => a.courseId === discipline?.id && a.groupId === groupId,
+  );
+  const canWrite = assigned && !!session?.permissions.some(p => p.permission === "grades.write" && p.groupId === groupId);
   function clearMessage() {
     setSaved(false);
     setSaveError(undefined);
@@ -97,17 +99,16 @@ function FinalsPage() {
     <div className="performance-staff">
       <h2>Итоговые результаты</h2>
       <p className="muted">
-        Итоговая аттестация. Просмотрите результаты или включите разрешённый режим изменения.
+        Выберите группу, студента и дисциплину. Для исправления результата укажите причину.
       </p>
       {groups.error ? (
         <RequestFailure
           error={groups.error}
           retry={groups.retry}
           title="Не удалось загрузить группы"
-          hideDeniedForDean={!!session?.roles.includes("Dean")}
         />
       ) : catalog.error ? (
-        <RequestFailure error={catalog.error} retry={catalog.retry} hideDeniedForDean={!!session?.roles.includes("Dean")} />
+        <RequestFailure error={catalog.error} retry={catalog.retry} />
       ) : !groups.data || !catalog.data ? (
         <Skeleton label="Загружаем группы и семестры…" />
       ) : !groups.data.length ? (
@@ -142,29 +143,22 @@ function FinalsPage() {
                 </option>
               ))}
             </SelectField>
-            <SelectField
+            <SemesterField
               id="staff-semester"
-              label="Семестр"
+              semesters={catalog.data.semesters}
               value={semesterId}
-              onChange={(e) => {
-                setTerm(e.target.value);
+              onChange={(nextId) => {
+                setTerm(nextId);
                 setCourse("");
                 clearMessage();
               }}
-            >
-              {catalog.data.semesters.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </SelectField>
+            />
             {groupId &&
               (roster.error ? (
                 <RequestFailure
                   error={roster.error}
                   retry={roster.retry}
                   title="Не удалось загрузить студентов"
-                  hideDeniedForDean={!!session?.roles.includes("Dean")}
                 />
               ) : !roster.data ? (
                 <Skeleton label="Загружаем студентов…" />
@@ -194,7 +188,6 @@ function FinalsPage() {
                 <RequestFailure
                   error={performance.error}
                   retry={performance.retry}
-                  hideDeniedForDean={!!session?.roles.includes("Dean")}
                 />
               ) : !performance.data ? (
                 <Skeleton label="Загружаем успеваемость…" />
@@ -228,7 +221,7 @@ function FinalsPage() {
           )}
           {saveError instanceof ApiError &&
           (saveError.status === 401 || saveError.status === 403) ? (
-            <RequestFailure error={saveError} retry={performance.retry} hideDeniedForDean={!!session?.roles.includes("Dean")} />
+            <RequestFailure error={saveError} retry={performance.retry} />
           ) : null}
           {saveError instanceof ApiError && saveError.status === 409 && (
             <Button
@@ -248,12 +241,11 @@ function FinalsPage() {
               busy={busy}
               onSave={save}
               error={saveError}
-              canWrite={!!session?.permissions.some(p => p.permission === "grades.write" && (!p.groupId || p.groupId === groupId)) && (!context.data?.roles.includes("Teacher") || !!context.data.assignments.some(a => a.courseId === discipline.id && a.groupId === groupId))}
-              canCorrect={!!session?.permissions.some(p => (p.permission === "grades.correct" || (p.permission === "grades.write" && context.data?.assignments.some(a => a.courseId === discipline.id))) && (!p.groupId || p.groupId === groupId))}
+              canWrite={canWrite}
             />
           )}
-          {discipline && student && <PointsEditor key={`points/${studentId}/${discipline.id}`} studentId={studentId} courseId={discipline.id} hideDeniedForDean={!!session?.roles.includes("Dean")} />}
-          {discipline && <History key={discipline.version} studentId={studentId} courseId={discipline.id} hideDeniedForDean={!!session?.roles.includes("Dean")} />}
+          {discipline && student && assigned && <PointsEditor key={`points/${studentId}/${discipline.id}`} studentId={studentId} courseId={discipline.id} />}
+          {discipline && <History key={discipline.version} studentId={studentId} courseId={discipline.id} />}
         </>
       )}
     </div>
@@ -266,14 +258,12 @@ function ResultEditor({
   onSave,
   error,
   canWrite,
-  canCorrect,
 }: {
   discipline: Discipline;
   busy: boolean;
   onSave: (body: ResultInput) => Promise<void>;
   error: unknown;
   canWrite: boolean;
-  canCorrect: boolean;
 }) {
   const initial =
     discipline.final?.kind === "grade"
@@ -283,7 +273,7 @@ function ResultEditor({
   const [editing, setEditing] = useState(false);
   const [reason, setReason] = useState("");
   const correcting = discipline.final !== null;
-  const allowed = correcting ? canCorrect : canWrite;
+  const allowed = canWrite;
   const isLocal = discipline.isLocal !== false;
   const message = error
     ? error instanceof ApiError && error.status === 400
@@ -355,8 +345,8 @@ function ResultEditor({
     </form>
   );
 }
-function History({ studentId, courseId, hideDeniedForDean }: { studentId: string; courseId: string; hideDeniedForDean: boolean }) {
+function History({ studentId, courseId }: { studentId: string; courseId: string }) {
   const load = useCallback((signal: AbortSignal) => loadHistory(studentId, courseId, signal), [studentId, courseId]);
   const history = useRemote(studentId + courseId, load);
-  return <section className="academic-panel"><h2>История итогового результата</h2>{history.error ? <RequestFailure error={history.error} retry={history.retry} hideDeniedForDean={hideDeniedForDean} /> : !history.data ? <p role="status">Загружаем историю…</p> : !history.data.length ? <p>Изменений пока нет.</p> : history.data.map(item => <div className="staff-assignment" key={item.id}><p>{item.changedAt ? new Date(item.changedAt).toLocaleString("ru-RU") : "Дата не указана"} · Версия {item.version}</p><p>{item.previousValue ?? item.previousKind ?? "Не выставлен"} → {item.value ?? item.kind}</p><p>Сотрудник: {item.actorId}</p>{item.reason && <p>Причина: {item.reason}</p>}</div>)}</section>;
+  return <section className="academic-panel"><h2>История итогового результата</h2>{history.error ? <RequestFailure error={history.error} retry={history.retry} /> : !history.data ? <p role="status">Загружаем историю…</p> : !history.data.length ? <p>Изменений пока нет.</p> : history.data.map(item => <div className="staff-assignment" key={item.id}><p>{item.changedAt ? new Date(item.changedAt).toLocaleString("ru-RU") : "Дата не указана"} · Версия {item.version}</p><p>{item.previousValue ?? item.previousKind ?? "Не выставлен"} → {item.value ?? item.kind}</p><p>Преподаватель: {item.actorId}</p>{item.reason && <p>Причина: {item.reason}</p>}</div>)}</section>;
 }

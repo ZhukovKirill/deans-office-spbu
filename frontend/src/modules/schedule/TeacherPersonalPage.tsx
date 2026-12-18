@@ -22,13 +22,10 @@ export function TeacherPersonalPage() {
   if (error instanceof ApiError && error.status === 401) return <Navigate to="/login" state={{ expired: true }} replace />;
   if (!context) return <><PageHeader title="Моё расписание" />{error ? <ErrorPanel
     title={error instanceof ApiError && error.status === 403 ? "Нет доступа к расписанию" : "Не удалось загрузить расписание"}
-    message={error instanceof ApiError && error.status === 403 ? "Обратитесь к сотруднику деканата." : "Проверьте соединение и повторите попытку."}
+    message={error instanceof ApiError && error.status === 403 ? "Обратитесь к администратору." : "Проверьте соединение и повторите попытку."}
     traceId={error instanceof ApiError ? error.traceId : undefined}
     onRetry={() => setAttempt(v => v + 1)}
   /> : <p role="status">Загружаем расписание…</p>}</>;
-  return <>
-    <aside className="demo-notice">{context.isDemo ? "Демонстрационные пары тестового преподавателя. Данные сохранены на сервере." : "Ваши занятия. Данные с сервера."}</aside>
-    <ScheduleView entity={{ kind: "teacher", id: context.teacherId, name: context.teacherName, personal: true, isDemo: context.isDemo }}
-      heading="Моё расписание" description={`Преподаватель: ${context.teacherName}`} source={teacherSource} />
-  </>;
+  return <ScheduleView entity={{ kind: "teacher", id: context.teacherId, name: context.teacherName, personal: true, isDemo: context.isDemo }}
+      heading="Моё расписание" description={`Преподаватель: ${context.teacherName}`} source={teacherSource} />;
 }

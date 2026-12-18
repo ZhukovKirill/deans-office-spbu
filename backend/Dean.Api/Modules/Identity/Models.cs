@@ -62,7 +62,7 @@ public sealed class StaffGrant
         get; set;
     }
 }
-public sealed record LoginRequest(string Email, string Password);
+public sealed record LoginRequest(string Email, string Password, string? Area = null);
 public sealed record ProfileResponse(string Id, string FullName, string Email, Guid UniversityId, string University, string Group,
     string? Faculty, string? Program, int? CourseNumber, int? SemesterNumber, int? StudyDurationYears);
 public sealed record CsrfResponse(string Token);

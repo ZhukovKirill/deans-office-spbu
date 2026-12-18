@@ -72,9 +72,9 @@ export const api = {
     await check(response, error);
     return data!;
   },
-  async login(email: string, password: string) {
+  async login(email: string, password: string, area?: "student" | "staff") {
     const { response, error } = await client.POST("/api/identity/login", {
-      body: { email, password },
+      body: { email, password, area },
       headers: await csrf(),
     });
     await check(response, error);

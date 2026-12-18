@@ -1,3 +1,4 @@
+import { Brand } from "../../shared/brand";
 import { NotificationCount } from "../notifications/state";
 import type { ReactNode, Ref } from "react";
 import { Link, NavLink } from "react-router-dom";
@@ -34,9 +35,7 @@ export function PerformanceShell({
         Перейти к содержимому
       </a>
       <aside className="academic-sidebar">
-        <Link to="/student" className="academic-brand">
-          Деканат<span>Студенческий портал</span>
-        </Link>
+        <Brand to="/student" />
         <nav aria-label="Разделы">
           {pages
             .filter((p) => p.path !== "profile")
@@ -78,9 +77,6 @@ export function PerformanceShell({
         <main ref={mainRef} id="academic-main" tabIndex={-1}>
           {children}
         </main>
-        <footer>
-          Конкурсный концепт, не официальный сайт · Демонстрационные данные
-        </footer>
       </div>
     </div>
   );

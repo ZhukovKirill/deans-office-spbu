@@ -206,7 +206,7 @@ public sealed class ScheduleTests
             var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             var teacher = new ApplicationUser { UserName = "other-teacher@demo.invalid", Email = "other-teacher@demo.invalid", UniversityId = session.UniversityId, DisplayName = session.DisplayName };
             Assert.True((await users.CreateAsync(teacher, password)).Succeeded);
-            Assert.True((await users.AddToRoleAsync(teacher, "Staff")).Succeeded);
+            Assert.True((await users.AddToRolesAsync(teacher, ["Staff", "Teacher"])).Succeeded);
             otherUser = teacher.Id;
             db.StaffGrants.Add(new() { Id = Guid.NewGuid(), UserId = teacher.Id, UniversityId = session.UniversityId, Permission = Permissions.ScheduleWrite, GroupId = ScheduleDemo.FirstGroup });
             var entry = await db.Set<ScheduleEntry>().FirstAsync(e => e.UniversityId == session.UniversityId && e.SourceId == null && e.TeacherUserId == null);

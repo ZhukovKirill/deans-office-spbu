@@ -157,12 +157,6 @@
 .academic-account-menu > *:hover {
   background: var(--color-primary-soft);
 }
-.academic-content footer {
-  margin-top: auto;
-  padding-top: 44px;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-}
 .academic-page {
   display: flex;
   flex-direction: column;
@@ -204,7 +198,8 @@
   height: 1px;
   overflow: hidden;
 }
-.academic-page .select-field select {
+.academic-page .select-field:not(.semester-field) select,
+.academic-page .semester-control {
   min-width: 240px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -214,6 +209,42 @@
   min-height: 48px;
   padding: 8px 40px 8px 12px;
   box-shadow: 0 2px 4px rgb(17 19 24 / 0.03);
+}
+.semester-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--height-control);
+  padding: 8px 0 8px 12px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+}
+.academic-page .semester-control { padding-right: 0; }
+.academic-page-header .page-header-actions { max-width: 100%; }
+.semester-value {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Center the chevron in the full gap between the selected text and the border. */
+.semester-arrow {
+  flex: 1 0 44px;
+  display: grid;
+  place-items: center;
+}
+.semester-field .semester-control select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.semester-control:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 .academic-stats {
   display: grid;
@@ -486,7 +517,8 @@
   .academic-page .select-field {
     width: 100%;
   }
-  .academic-page .select-field select {
+  .academic-page .select-field:not(.semester-field) select,
+  .academic-page .semester-control {
     width: 100%;
     min-width: 0;
     font-size: 1.0625rem;
@@ -542,10 +574,6 @@
   .academic-session > div {
     display: flex;
   }
-  .academic-content footer {
-    font-size: 0.75rem;
-    padding-top: 32px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .academic-shell * {
@@ -567,11 +595,6 @@
   color: var(--color-text-muted);
   font-size: 16px;
   margin: 0;
-}
-.academic-demo-note {
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-  margin-top: 12px;
 }
 .academic-attestation {
   display: flex;

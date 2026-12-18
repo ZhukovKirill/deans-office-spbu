@@ -13,8 +13,10 @@ using Xunit;
 
 public sealed class DemoUpgradeTests
 {
-    [Fact]
-    public async Task KnownLegacyAccountsUpgradeOnceAndLaterRevocationsAndEditsSurvive()
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task KnownLegacyAccountsUpgradeOnceAndLaterRevocationsAndEditsSurvive(string environment)
     {
         var admin = Environment.GetEnvironmentVariable("TEST_DATABASE") ?? throw new Exception("TEST_DATABASE must reference disposable PostgreSQL");
         var database = "dean_upgrade_" + Guid.NewGuid().ToString("N");
@@ -31,7 +33,7 @@ public sealed class DemoUpgradeTests
                 ["DataProtection:Path"] = Path.Combine(Path.GetTempPath(), database + "-keys")
             };
             var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-            await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment("Development")
+            await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment(environment)
                 .ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(settings)));
             await DemoSeed.Run(factory.Services, config);
             using (var scope = factory.Services.CreateScope())
@@ -57,17 +59,16 @@ public sealed class DemoUpgradeTests
                     (x.Permission == Permissions.RequestsManage || x.Permission == Permissions.AnnouncementsPublish || x.Permission == Permissions.SourcesManage)));
                 Assert.True(await db.StaffGrants.AnyAsync(x => x.UserId == teacher.Id && x.Permission == Permissions.ScheduleWrite));
                 Assert.False(await db.StaffGrants.AnyAsync(x => x.UserId == teacher.Id && x.Permission == Permissions.GradesCorrect));
-                var groups = await db.StudyGroups.Where(x => x.UniversityId == teacher.UniversityId).Select(x => x.Id).ToArrayAsync();
-                foreach (var email in new[] { "staff@demo.invalid", "teacher2@demo.invalid", "teacher3@demo.invalid", "dean1@demo.invalid", "dean2@demo.invalid" })
+                foreach (var email in new[] { "staff@demo.invalid", "teacher2@demo.invalid", "teacher3@demo.invalid" })
                 {
-                    var account = (await users.FindByEmailAsync(email))!;
+                    var account = (await DemoAccountLookup.Find(users, email))!;
+                    if (local && email is ("student1@demo.invalid" or "staff@demo.invalid"))
+                        Assert.Equal(email == "student1@demo.invalid" ? "student@spbu.ru" : "teacher@spbu.ru", account.Email);
                     Assert.True(await users.IsInRoleAsync(account, "Staff"));
-                    Assert.True(await users.IsInRoleAsync(account, email.StartsWith("dean") ? "Dean" : "Teacher"));
-                    if (email.StartsWith("dean"))
-                        foreach (var groupId in groups)
-                            Assert.True(await db.StaffGrants.AnyAsync(x => x.UserId == account.Id && x.GroupId == groupId &&
-                                x.Permission == Permissions.GradesCorrect));
+                    Assert.True(await users.IsInRoleAsync(account, "Teacher"));
                 }
+                Assert.Null(await users.FindByEmailAsync("dean1@demo.invalid"));
+                Assert.Null(await users.FindByEmailAsync("dean2@demo.invalid"));
                 Assert.True((await users.RemoveFromRoleAsync(teacher, "Teacher")).Succeeded);
                 db.StaffGrants.RemoveRange(await db.StaffGrants.Where(x => x.UserId == teacher.Id && x.Permission == Permissions.ScheduleWrite).ToArrayAsync());
                 await db.SaveChangesAsync();
@@ -83,6 +84,34 @@ public sealed class DemoUpgradeTests
                 Assert.True(await users.CheckPasswordAsync(teacher, passwords[2]));
                 Assert.Equal("Edited demo teacher", teacher.DisplayName);
                 Assert.Equal(1, await db.Set<DemoUpgrade>().CountAsync(x => x.Version == StaffDemoSeed.UpgradeVersion));
+            }
+            // Explicitly opted-in local credentials also apply to existing fixtures, only in Development.
+            config["Demo:LocalStudentPassword"] = "short1";
+            config["Demo:LocalTeacherPassword"] = "short2";
+            config["Demo:UseLocalLogins"] = "true";
+            await DemoSeed.Run(factory.Services, config);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+                var local = environment == "Development";
+                foreach (var (email, original, simple) in new[] {
+                    ("student1@demo.invalid", passwords[0], "short1"),
+                    ("student2@demo.invalid", passwords[1], "short1"),
+                    ("group2.student1@demo.invalid", passwords[2], "short1"),
+                    ("staff@demo.invalid", passwords[2], "short2"),
+                    ("teacher2@demo.invalid", passwords[2], "short2") })
+                {
+                    var account = (await users.FindByEmailAsync(email))!;
+                    var expectedLogin = email switch {
+                        "student1@demo.invalid" when local => "student",
+                        "staff@demo.invalid" when local => "teacher",
+                        _ => email
+                    };
+                    Assert.Equal(account.Id, (await users.FindByNameAsync(expectedLogin))?.Id);
+                    Assert.Equal(local, await users.CheckPasswordAsync(account, simple));
+                    Assert.Equal(!local, await users.CheckPasswordAsync(account, original));
+                }
+                Assert.Equal(12, users.Options.Password.RequiredLength);
             }
         }
         finally { await new NpgsqlCommand($"DROP DATABASE {database} WITH (FORCE)", connection).ExecuteNonQueryAsync(); }

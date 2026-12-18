@@ -11,6 +11,9 @@ public static class Endpoints
 {
     public static void MapIdentityModule(this IEndpointRouteBuilder app)
     {
+        var config = app.ServiceProvider.GetRequiredService<IConfiguration>();
+        var useLocalLogins = app.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment()
+            && config.GetValue<bool>("Demo:Enabled") && config.GetValue<bool>("Demo:UseLocalLogins");
         var group = app.MapGroup("/api/identity").WithTags("Identity");
         group.MapGet("/csrf", (HttpContext ctx, IAntiforgery csrf) =>
         {
@@ -21,8 +24,13 @@ public static class Endpoints
         {
             if (string.IsNullOrWhiteSpace(input.Email) || string.IsNullOrEmpty(input.Password) || input.Email.Length > 256 || input.Password.Length > 256)
                 return Results.BadRequest();
-            var user = await users.FindByEmailAsync(input.Email);
+            var user = useLocalLogins
+                ? await users.FindByNameAsync(input.Email.Trim())
+                : await users.FindByEmailAsync(input.Email);
             if (user is null)
+                return Results.Unauthorized();
+            var roles = await users.GetRolesAsync(user);
+            if (!PortalAccess.Allows(roles, input.Area))
                 return Results.Unauthorized();
             var result = await signIn.PasswordSignInAsync(user, input.Password, false, true);
             return result.Succeeded ? Results.NoContent() : Results.Unauthorized();
@@ -40,7 +48,7 @@ public static class Endpoints
             var areas = new List<string>();
             if (actor.StudentId is not null && actor.Roles.Contains("Student"))
                 areas.Add("student");
-            if (actor.Roles.Contains("Staff"))
+            if (PortalAccess.Allows(actor.Roles, "staff"))
                 areas.Add("staff");
             return Results.Ok(new SessionResponse(actor.UserId, actor.UniversityId, actor.DisplayName, actor.Roles, actor.StudentId,
                 actor.Grants.Select(g => new PermissionGrantResponse(PermissionCodes.FromString(g.Permission), g.GroupId)).ToArray(), areas.ToArray()));
@@ -49,7 +57,7 @@ public static class Endpoints
         {
             var actor = await current.Get(ctx.RequestAborted);
             if (actor is null) return Results.Unauthorized();
-            if (!actor.Roles.Contains("Staff")) return Results.Forbid();
+            if (!PortalAccess.Allows(actor.Roles, "staff")) return Results.Forbid();
             var ids = actor.Grants.Where(x => x.GroupId != null).Select(x => x.GroupId!.Value).Distinct().ToArray();
             var groups = await db.StudyGroups.AsNoTracking().Where(x => x.UniversityId == actor.UniversityId && ids.Contains(x.Id)).OrderBy(x => x.Name).ToArrayAsync(ctx.RequestAborted);
             return Results.Ok(new StaffContextResponse(actor.Roles,

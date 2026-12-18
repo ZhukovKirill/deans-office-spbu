@@ -137,7 +137,7 @@ export function ScheduleView({ entity, heading, description, source = scheduleSo
     <p className="schedule-zone muted">Московское время · UTC+3</p>
     <div aria-busy={state.status === "loading"}>
       {state.status === "loading" ? <div className="card schedule-loading" role="status">Загружаем расписание…</div>
-        : state.status === "error" ? <ErrorPanel title={state.error instanceof ApiError && state.error.status === 403 ? "Нет доступа к расписанию" : "Не удалось загрузить расписание"} message={state.error instanceof ApiError && state.error.status === 403 ? "Обратитесь к сотруднику деканата." : "Проверьте соединение и повторите попытку."} traceId={state.error instanceof ApiError ? state.error.traceId : undefined} onRetry={state.error instanceof ApiError && state.error.status === 403 ? undefined : () => setAttempt(value => value + 1)} />
+        : state.status === "error" ? <ErrorPanel title={state.error instanceof ApiError && state.error.status === 403 ? "Нет доступа к расписанию" : "Не удалось загрузить расписание"} message={state.error instanceof ApiError && state.error.status === 403 ? "Обратитесь к администратору." : "Проверьте соединение и повторите попытку."} traceId={state.error instanceof ApiError ? state.error.traceId : undefined} onRetry={state.error instanceof ApiError && state.error.status === 403 ? undefined : () => setAttempt(value => value + 1)} />
         : category === "assessment" && visible.length === 0 ? <Empty text="В этом семестре контрольных и экзаменов нет" />
         : days.map(day => {
           const lessons = visible.filter(e => dateKey(new Date(e.startsAt)) === day);

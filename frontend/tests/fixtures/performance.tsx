@@ -44,7 +44,7 @@ createRoot(document.getElementById("root")!).render(
       name="Александр"
       onLogout={() => location.assign("/login")}
     >
-      <Page loader={loader} catalogLoader={catalogLoader} demonstration />
+      <Page loader={loader} catalogLoader={catalogLoader} />
     </PerformanceShell>
   </BrowserRouter>,
 );

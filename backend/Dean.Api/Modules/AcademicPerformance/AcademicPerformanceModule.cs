@@ -114,12 +114,12 @@ public sealed class AcademicPerformanceModule : IAppModule
         var actor = (await current.Get(ct))!;
         var student = await directory.Student(actor.UniversityId, studentId, ct);
         if (student is null) return KernelHttp.Problem(ctx, 404, "student_not_found");
-        await guard.Require(actor.Can(Permissions.GradesCorrect, actor.UniversityId, student.GroupId) ? Permissions.GradesCorrect : Permissions.GradesWrite, actor.UniversityId, student.GroupId, ct);
+        await guard.Require(Permissions.GradesWrite, actor.UniversityId, student.GroupId, ct);
         var course = await db.Set<AcademicCourse>().SingleOrDefaultAsync(x => x.UniversityId == actor.UniversityId && x.Id == courseId, ct);
         if (course is null) return KernelHttp.Problem(ctx, 404, "course_not_found");
-        await guard.Require(actor.Can(Permissions.GradesCorrect, actor.UniversityId, course.GroupId) ? Permissions.GradesCorrect : Permissions.GradesWrite, course.UniversityId, course.GroupId, ct);
+        await guard.Require(Permissions.GradesWrite, course.UniversityId, course.GroupId, ct);
         if (course.GroupId != student.GroupId) return KernelHttp.Problem(ctx, 400, "course_group_mismatch");
-        if ((!actor.Roles.Contains("Teacher") || !await JournalEndpoints.Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct)) && !actor.Can(Permissions.GradesCorrect, actor.UniversityId, course.GroupId)) return Results.Forbid();
+        if (!actor.Roles.Contains("Teacher") || !await JournalEndpoints.Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct)) return Results.Forbid();
         Validate(input, course.Assessment);
         var result = await db.Set<AcademicResult>().SingleOrDefaultAsync(x => x.UniversityId == actor.UniversityId && x.StudentId == student.Id && x.CourseId == course.Id, ct);
         if (result?.SourceId is not null) return KernelHttp.Problem(ctx, 409, "imported_result_read_only");
@@ -127,7 +127,6 @@ public sealed class AcademicPerformanceModule : IAppModule
         if (input.Version != (result?.Version ?? 0)) return KernelHttp.Problem(ctx, 409, "result_conflict");
         if (result is not null && result.Kind != FinalKind.Pending)
         {
-            if (!await JournalEndpoints.Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct)) await guard.Require(Permissions.GradesCorrect, actor.UniversityId, course.GroupId, ct);
             if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 1000) throw new InputValidationException(new Dictionary<string,string[]> { ["reason"] = ["Укажите причину исправления (до 1000 символов)."] });
         }
         if (result is null)

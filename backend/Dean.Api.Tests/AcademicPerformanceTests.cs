@@ -43,11 +43,11 @@ public sealed class AcademicPerformanceTests
     }
 
     [Fact]
-    public async Task JournalGradesNotifyEachStudentAndOnlyDeanCanCorrectWithReason()
+    public async Task JournalGradesNotifyEachStudentAndAssignedTeacherCanCorrectWithReason()
     {
         await using var env = await TestApp.Create();
         using var teacher = await env.Login("staff@demo.invalid", env.StaffPassword);
-        using var dean = await env.Login("dean1@demo.invalid", env.StaffPassword);
+        using var otherTeacher = await env.Login("teacher2@demo.invalid", env.StaffPassword);
         using var firstStudent = await env.Login("student1@demo.invalid", env.Password1);
         using var secondStudent = await env.Login("student2@demo.invalid", env.Password2);
         var firstProfile = (await firstStudent.GetFromJsonAsync<ProfileResponse>("/api/identity/me"))!;
@@ -103,21 +103,23 @@ public sealed class AcademicPerformanceTests
         Assert.Contains("выставлена оценка 4", firstNotices[0].Text);
         Assert.Contains("выставлена оценка 4", secondNotices[0].Text);
 
-        var teacherCorrection = await teacher.PutAsJsonAsync($"/api/academic-performance/staff/lessons/{lesson.LessonId}/journal",
-            new SaveJournalRequest(lesson.Version + 1, [new JournalRowInput(firstProfile.Id, 5, firstRow.Attendance)]));
-        Assert.Equal(HttpStatusCode.Forbidden, teacherCorrection.StatusCode);
-
-        var deanJournal = (await dean.GetFromJsonAsync<JournalResponse>(
-            $"/api/academic-performance/staff/courses/{course.CourseId}/journal"))!;
-        var deanLesson = deanJournal.Lessons.Single(x => x.LessonId == lesson.LessonId);
-        await Csrf(dean);
         var correctionUrl = $"/api/academic-performance/staff/lessons/{lesson.LessonId}/journal";
-        var withoutReason = await dean.PutAsJsonAsync(correctionUrl,
-            new SaveJournalRequest(deanLesson.Version, [new JournalRowInput(firstProfile.Id, 5, firstRow.Attendance)]));
+        var version = lesson.Version + 1;
+        var correction = new SaveJournalRequest(version,
+            [new JournalRowInput(firstProfile.Id, 5, firstRow.Attendance, "Исправлена ошибка ввода")]);
+        await Csrf(otherTeacher);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherTeacher.PutAsJsonAsync(correctionUrl, correction)).StatusCode);
+        var withoutReason = await teacher.PutAsJsonAsync(correctionUrl,
+            new SaveJournalRequest(version, [new JournalRowInput(firstProfile.Id, 5, firstRow.Attendance)]));
         Assert.Equal(HttpStatusCode.BadRequest, withoutReason.StatusCode);
-        var corrected = await dean.PutAsJsonAsync(correctionUrl,
-            new SaveJournalRequest(deanLesson.Version,
-                [new JournalRowInput(firstProfile.Id, 5, firstRow.Attendance, "Исправлена ошибка ввода")]));
+        Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(correctionUrl, correction with { Version = lesson.Version })).StatusCode);
+        var corrected = await teacher.PutAsJsonAsync(correctionUrl, correction);
+        var reloaded = (await teacher.GetFromJsonAsync<JournalResponse>(
+            $"/api/academic-performance/staff/courses/{course.CourseId}/journal"))!;
+        var changed = reloaded.Lessons.Single(x => x.LessonId == lessonId).Rows.Single(x => x.StudentId == firstProfile.Id);
+        Assert.Equal(5, changed.Grade);
+        Assert.Equal(firstRow.Attendance, changed.Attendance);
+        Assert.Equal("Исправлена ошибка ввода", changed.CorrectionReason);
         Assert.Equal(HttpStatusCode.NoContent, corrected.StatusCode);
 
         firstNotices = (await GradeNotifications(firstStudent)).Items.Where(x => x.Category == "grade").ToArray();
@@ -254,7 +256,7 @@ public sealed class AcademicPerformanceTests
             foreignStudentId = await AddStudent(users, db, foreignUniversity, foreignUniversityGroup);
             var denied = new ApplicationUser { Id = Guid.NewGuid().ToString(), UniversityId = session.UniversityId, UserName = "denied@demo.invalid", Email = "denied@demo.invalid", DisplayName = "Staff without grants" };
             Assert.True((await users.CreateAsync(denied, deniedPassword)).Succeeded);
-            Assert.True((await users.AddToRoleAsync(denied, "Staff")).Succeeded);
+            Assert.True((await users.AddToRolesAsync(denied, ["Staff", "Teacher"])).Succeeded);
         }
         using var deniedStaff = await env.Login("denied@demo.invalid", deniedPassword);
         Assert.Equal(HttpStatusCode.Forbidden, (await deniedStaff.GetAsync(StaffUrl + "/groups")).StatusCode);
@@ -428,8 +430,8 @@ public sealed class AcademicPerformanceTests
                 {
                     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                     var teacher = await db.Users.SingleAsync(u => u.Email == "staff@demo.invalid");
-            var originalIds = new[] { CourseId, Guid.Parse("60000000-0000-0000-0000-000000000001") };
-            await db.Set<TeachingAssignment>().Where(a => originalIds.Contains(a.CourseId)).ExecuteDeleteAsync();
+                    var originalIds = new[] { CourseId, Guid.Parse("60000000-0000-0000-0000-000000000001") };
+                    await db.Set<TeachingAssignment>().Where(a => originalIds.Contains(a.CourseId)).ExecuteDeleteAsync();
                     var originalCourses = await db.Set<AcademicCourse>().Where(c => originalIds.Contains(c.Id)).ToArrayAsync();
                     var linkedCourses = await db.Set<TeachingAssignment>().Select(a => a.CourseId).Distinct().ToArrayAsync();
                     await db.Set<AcademicResult>().Where(r => linkedCourses.Contains(r.CourseId)).ExecuteDeleteAsync();

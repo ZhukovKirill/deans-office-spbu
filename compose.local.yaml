@@ -1,0 +1,70 @@
+# Run with docker --context desktop-linux compose -f compose.local.yaml up -d --build
+name: spbu-local
+# Public credentials for this loopback-only project. Never reuse the real .env secrets in Vite.
+x-student-password: &student-password "qwerty"
+x-teacher-password: &teacher-password "123456"
+x-api-environment: &api-environment
+  ConnectionStrings__Database: Host=db;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+  Demo__Enabled: ${Demo__Enabled:-false}
+  Demo__UseLocalLogins: "true"
+  ASPNETCORE_ENVIRONMENT: Development
+  Demo__Password1: ${Demo__Password1:-}
+  Demo__Password2: ${Demo__Password2:-}
+  Demo__StaffPassword: ${Demo__StaffPassword:-}
+  DataProtection__Path: /keys
+  ReverseProxy__Address: "127.0.0.1"
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - portal_db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: "no"
+  initialize:
+    build: ./backend
+    command: [--initialize]
+    environment:
+      <<: *api-environment
+      Demo__LocalStudentPassword: *student-password
+      Demo__LocalTeacherPassword: *teacher-password
+    volumes:
+      - keys:/keys
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    build: ./backend
+    environment: *api-environment
+    volumes:
+      - keys:/keys
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+    restart: "no"
+  web:
+    build:
+      context: ./frontend
+      target: build
+    command: ["npm", "run", "dev", "--", "--port", "5173", "--strictPort"]
+    environment:
+      LOCAL_API_URL: http://api:8080
+      VITE_LOCAL_STUDENT_PASSWORD: *student-password
+      VITE_LOCAL_TEACHER_PASSWORD: *teacher-password
+    ports: ["127.0.0.1:5173:5173"]
+    volumes:
+      - ./frontend/src:/app/src:ro
+      - ./frontend/public:/app/public:ro
+      - ./frontend/index.html:/app/index.html:ro
+      - ./frontend/vite.config.ts:/app/vite.config.ts:ro
+    depends_on: [api]
+volumes:
+  portal_db:
+  keys:

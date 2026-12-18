@@ -39,11 +39,11 @@ export function StaffPage() {
       <Button variant="outline" onClick={() => setAttempt(v => v + 1)}>Обновить</Button>
     </div>
     {message && <p role="status">{message}</p>}
-    {error ? <ErrorPanel title={error instanceof ApiError && error.status === 403 ? "Нет доступа к редактированию расписания" : "Не удалось загрузить расписание"} message={error instanceof ApiError && error.status === 403 ? "Обратитесь к сотруднику деканата." : "Проверьте соединение и повторите попытку."} traceId={error instanceof ApiError ? error.traceId : undefined} onRetry={error instanceof ApiError && error.status === 403 ? undefined : () => setAttempt(v => v + 1)} />
+    {error ? <ErrorPanel title={error instanceof ApiError && error.status === 403 ? "Нет доступа к редактированию расписания" : "Не удалось загрузить расписание"} message={error instanceof ApiError && error.status === 403 ? "Обратитесь к администратору." : "Проверьте соединение и повторите попытку."} traceId={error instanceof ApiError ? error.traceId : undefined} onRetry={error instanceof ApiError && error.status === 403 ? undefined : () => setAttempt(v => v + 1)} />
       : !items ? <p role="status">Загружаем расписание…</p>
       : items.length === 0 ? <div className="card"><h2>В выбранную неделю занятий нет</h2></div>
       : <div className="schedule-staff-list">{items.map(event => <article key={event.id} className="card">
-        <p className="muted">Группа {event.groupName} · {formatDay(dateKey(new Date(event.startsAt)), { weekday: "long", day: "numeric", month: "long" })}{event.isDemo ? " · Демонстрационные данные" : ""}</p>
+        <p className="muted">Группа {event.groupName} · {formatDay(dateKey(new Date(event.startsAt)), { weekday: "long", day: "numeric", month: "long" })}</p>
         <ul className="schedule-list"><ScheduleRow lesson={toEvent(event)} now={new Date()} /></ul>
         {event.isImported ? <p className="muted">Импортировано. Изменения принадлежат источнику.</p>
       : !event.canEdit ? <p className="muted">Изменение этой пары недоступно.</p>

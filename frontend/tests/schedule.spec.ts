@@ -344,8 +344,9 @@ for (const width of [360, 390, 768, 1024, 1280, 1440]) {
     await page.screenshot({ path: `test-results/schedule-catalog-${width}.png`, fullPage: true, animations: "disabled" });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     if (width < 1024) {
-      const footer = await page.locator(".cabinet-main > footer").boundingBox(), menu = await nav(page).boundingBox();
-      expect(footer!.y + footer!.height).toBeLessThanOrEqual(menu!.y);
+      const lastGroup = await page.locator(".schedule-catalog-list li").last().boundingBox();
+      const menu = await nav(page).boundingBox();
+      expect(lastGroup!.y + lastGroup!.height).toBeLessThanOrEqual(menu!.y);
     }
   });
 }
@@ -371,7 +372,9 @@ test("anonymous access and real login through existing home link", async ({ page
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await page.getByRole("link", { name: "Перейти в расписание" }).click();
   await expect(page.getByRole("heading", { name: "Моё расписание", exact: true })).toBeVisible();
-  await page.reload(); await expect(page.getByText(/Демонстрационное расписание — сохранено на сервере/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Моё расписание", exact: true })).toBeVisible();
+  await expect(page.getByText(/демонстрационн|сохранено на сервере/i)).toHaveCount(0);
 });
 test("only actual changed fields are selected, comparing instants rather than offset strings", () => {
   const previous = { status: "rescheduled" as const, startsAt: sample.startsAt, endsAt: sample.endsAt, room: sample.room, teacher: sample.teacher };
@@ -582,7 +585,7 @@ for (const width of [360, 1280]) {
     const today = calendar.locator('[aria-current="date"]');
     await expect(today).toHaveText("11");
     await expect(today).toHaveAttribute("title", /Сегодня, 11 ноября 2026/);
-    await expect(today).toHaveCSS("background-color", "rgb(0, 87, 231)");
+    await expect(today).toHaveCSS("background-color", "rgb(159, 45, 32)");
     await expect(today).toHaveCSS("color", "rgb(255, 255, 255)");
     await expect(today).toHaveCSS("border-radius", "50%");
     await expect(today).toHaveCSS("width", "30px");
@@ -591,7 +594,7 @@ for (const width of [360, 1280]) {
     await calendar.getByRole("button", { name: /Неделя с 16 ноября 2026/ }).click();
     await trigger.click();
     await expect(today.locator("..")).toHaveAttribute("aria-pressed", "false");
-    await expect(today).toHaveCSS("background-color", "rgb(0, 87, 231)");
+    await expect(today).toHaveCSS("background-color", "rgb(159, 45, 32)");
     await expect(today).toHaveCSS("color", "rgb(255, 255, 255)");
     await calendar.screenshot({ path: `test-results/schedule-today-unselected-${width}.png`, animations: "disabled" });
   });

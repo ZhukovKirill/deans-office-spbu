@@ -1,302 +1,99 @@
 .public-page {
-  position: relative;
-  isolation: isolate;
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
 }
-.public-page::before,
-.public-page::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  width: 360px;
-  height: 240px;
-  background: var(--color-decoration);
-  opacity: 0.55;
-  border-radius: 48px;
-  pointer-events: none;
-}
-.public-page::before {
-  left: 0;
-  top: 128px;
-  width: min(24vw, 300px);
-  clip-path: polygon(0 0, 100% 0, 100% 30%, 0 100%);
-}
-.public-page::after {
-  right: 0;
-  bottom: 32px;
-  width: min(20vw, 240px);
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
-}
 .public-container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 24px;
+  width: min(100% - 80px, 1200px);
+  margin-inline: auto;
+  min-width: 0;
 }
 .public-header {
-  min-height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  padding: 12px 24px;
-  background: var(--color-surface);
-}
-.public-header nav {
-  display: flex;
-  gap: 32px;
-  flex-wrap: wrap;
-}
-.public-info-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 8px 4px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--color-primary);
-  font-size: 16px;
-  font-weight: 500;
-  text-align: left;
-}
-.public-info-action:hover {
-  color: var(--color-primary-hover);
-}
-.public-info-action[aria-expanded="true"] {
-  background: var(--color-primary-soft);
-}
-.public-info-action svg {
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-}
-.public-header .public-info-action {
-  color: var(--color-text);
-}
-.public-hero {
-  text-align: center;
-  margin: 32px auto 32px;
-}
-.public-hero-mark {
-  display: grid;
-  place-items: center;
-  width: 72px;
-  height: 72px;
-  margin: 0 auto 16px;
-  border-radius: 16px;
-  color: var(--color-surface-raised);
   background: var(--color-primary);
+  color: var(--color-surface);
 }
-.public-hero-mark svg {
-  width: 48px;
-  height: 48px;
-  stroke-width: 1.5;
+.public-header .public-container,
+.public-header nav, .public-info-action {
+  display: flex;
+  align-items: center;
 }
-.public-hero h1 {
-  max-width: 640px;
-  margin: 0 auto 16px;
-  font-size: 44px;
-  line-height: 48px;
-  letter-spacing: -0.02em;
+.public-header .public-container {
+  justify-content: space-between;
+  padding-block: 20px;
+  gap: 24px;
 }
-.public-hero > p {
-  color: var(--color-text-muted);
-  font-size: 18px;
-  line-height: 28px;
-  margin: 0;
+.public-header nav { gap: 32px; }
+.public-info-action {
+  min-height: 44px;
+  gap: 10px;
+  font-weight: 600;
+  color: inherit;
 }
-.role-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-  max-width: 1040px;
-  margin: 0 auto;
+.public-info-action svg { width: 21px; height: 21px; }
+.public-info-action:hover { text-decoration: underline; text-underline-offset: 5px; }
+.public-content { flex: 1; display: flex; flex-direction: column; }
+.public-main {
+  width: min(100%, 840px);
+  margin: auto;
+  padding: clamp(44px, 8vh, 96px) 0 clamp(60px, 13vh, 160px);
 }
+.public-main h1 {
+  margin-bottom: 36px;
+  font-size: clamp(30px, 3.2vw, 42px);
+  line-height: 1.22;
+  font-weight: 600;
+  text-align: center;
+}
+.role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .role-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 36px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  padding: 24px;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  text-align: center;
-  overflow-wrap: anywhere;
 }
-.role-icon {
-  width: 40px;
-  height: 40px;
-  color: var(--color-primary);
-  margin-bottom: 16px;
+.role-icon { color: var(--color-primary); width: 48px; height: 48px; margin-bottom: 22px; }
+.role-card h2 { font-size: 26px; line-height: 1.3; margin-bottom: 10px; font-weight: 600; }
+.role-card p { color: var(--color-text-muted); margin-bottom: 32px; }
+.role-card .role-action { width: 100%; margin-top: auto; justify-content: space-between; min-height: 50px; padding-inline: 20px; font-size: 16px; }
+.role-action svg { flex: none; transition: transform 160ms ease; }
+@media (prefers-reduced-motion: no-preference) {
+  .role-action:hover svg { transform: translateX(3px); }
 }
-.role-card h2 {
-  font-size: 20px;
-  line-height: 28px;
-  margin: 0 0 8px;
+.help-main { width: min(100%, 760px); margin: 48px auto; }
+.public-information { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); margin-top: 20px; padding: 24px; }
+.public-information p { color: var(--color-text-muted); margin: 8px 0 16px; }
+.public-information a { font-weight: 600; }
+.access-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; margin-bottom: 20px; }
+.access-list > div { background: var(--color-canvas); padding: 16px; border-radius: var(--radius-control); overflow-wrap: anywhere; }
+.access-list dd { margin-top: 6px; }
+.access-list code { font-weight: 600; user-select: all; }
+@media (max-width: 900px) {
+  .public-container { width: calc(100% - 40px); }
+  .public-header .brand { width: 218px; }
+  .role-card { padding: 26px; }
+  .role-card .role-action { font-size: 15px; padding-inline: 14px; }
 }
-.role-description {
-  color: var(--color-text-muted);
-  line-height: 24px;
-  max-width: 260px;
-  margin: 0 0 16px;
+@media (max-width: 700px) {
+  .public-header .public-container { flex-direction: column; gap: 8px; padding-block: 16px 6px; }
+  .public-header nav { gap: 20px; }
+  .public-info-action { font-size: 14px; gap: 6px; }
+  .public-info-action svg { width: 18px; height: 18px; }
+  .public-main { max-width: 440px; padding: 32px 0 40px; }
+  .public-main h1 { font-size: clamp(22px, 6vw, 28px); margin-bottom: 24px; }
+  .role-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .role-card { padding: 20px; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+  .role-icon { margin: 0; width: 32px; height: 32px; }
+  .role-card h2 { font-size: 21px; margin: 0; }
+  .role-card p, .role-card .role-action { grid-column: 1 / -1; }
+  .role-card p { margin: 0 0 4px; font-size: 15px; line-height: 22px; }
+  .role-card .role-action { min-height: 46px; }
 }
-.role-card .role-action {
-  width: 100%;
-  margin-top: auto;
-  min-height: 48px;
-}
-.role-unavailable {
-  margin: 0 0 20px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-text-muted);
-}
-.role-unavailable > span,
-.applicants-soon {
-  display: inline-block;
-  padding: 4px 12px;
-  background: var(--color-disabled-bg);
-  color: var(--color-neutral);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.role-unavailable p {
-  font-size: 12px;
-  line-height: 18px;
-  margin: 8px 0 0;
-}
-.public-secondary-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 48px;
-  margin: 32px 0;
-}
-.public-information {
-  max-width: 760px;
-  margin: 24px auto;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  padding: 24px;
-  background: var(--color-surface);
-  overflow-wrap: anywhere;
-}
-.public-information h2 {
-  font-size: 20px;
-  line-height: 28px;
-}
-.public-information p {
-  color: var(--color-text-muted);
-  margin: 8px 0 16px;
-}
-.public-footer {
-  margin-top: 40px;
-  border-top: 1px solid var(--color-border);
-  text-align: center;
-}
-.public-footer .prototype-notice {
-  margin: 20px 0 0;
-}
-.applicants-main {
-  max-width: 760px;
-  margin: 48px auto;
-}
-.applicants-main > a:first-child {
-  display: inline-block;
-  min-height: 44px;
-}
-.applicants-soon {
-  display: table;
-  margin: 24px 0 16px;
-}
-.applicants-login {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-}
-.applicants-login svg {
-  width: 20px;
-}
-@media (max-width: 1023px) and (min-width: 768px) {
-  .role-card {
-    padding: 20px 16px;
-  }
-  .public-header {
-    padding: 12px 16px;
-  }
-}
-@media (max-width: 767px) {
-  .public-container {
-    padding: 16px;
-  }
-  .public-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-    padding: 16px;
-  }
-  .public-header nav {
-    width: 100%;
-    gap: 24px;
-  }
-  .public-header .public-info-action {
-    font-size: 14px;
-    gap: 8px;
-  }
-  .public-hero {
-    margin: 32px auto;
-  }
-  .public-hero h1 {
-    font-size: 30px;
-    line-height: 36px;
-    max-width: 480px;
-  }
-  .public-hero > p {
-    font-size: 16px;
-    line-height: 24px;
-  }
-  .public-hero-mark {
-    width: 64px;
-    height: 64px;
-    margin-bottom: 20px;
-  }
-  .public-hero-mark svg {
-    width: 40px;
-    height: 40px;
-  }
-  .role-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .role-card h2 {
-    font-size: 18px;
-    line-height: 24px;
-  }
-  .public-secondary-actions {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 0 8px;
-  }
-  .public-information {
-    padding: 20px;
-  }
-  .public-footer {
-    margin-top: 32px;
-  }
-  .applicants-main {
-    margin: 32px auto;
-  }
-}
-
-.public-information:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+@media (max-width: 370px) {
+  .public-container { width: calc(100% - 28px); }
+  .public-header nav { gap: 12px; }
+  .role-card { padding: 16px; }
+  .role-card .role-action { font-size: 14px; }
 }

@@ -32,7 +32,7 @@ for (const width of [360, 1280]) test(`server schedule, staff edit, home, second
     await expect(student).toHaveURL(new RegExp(`event=${next.event.id}`));
     await expect(student.locator(`#lesson-${next.event.id}`)).toContainText(next.event.room);
     await expect(student.getByRole("heading", { name: "Моё расписание", exact: true })).toBeVisible();
-    await expect(student.locator(".demo-notice")).toContainText("сохранено на сервере");
+    await expect(student.getByText(/демонстрационн|сохранено на сервере/i)).toHaveCount(0);
     await login(staff, "staff@demo.invalid", process.env.DEMO_STAFF_PASSWORD);
     await staff.goto("/staff/schedule/edit");
     await expect(staff.locator(".schedule-staff-list article").first()).toBeVisible();
@@ -66,7 +66,7 @@ for (const width of [360, 1280]) test(`server schedule, staff edit, home, second
     const download = await pending;
     const book = new ExcelJS.Workbook(); await book.xlsx.readFile((await download.path())!);
     const sheet = book.worksheets[0];
-    expect(sheet.getCell("A3").text).toContain("сохранены на сервере");
+    expect(sheet.getCell("A3").text).toBe("Санкт-Петербургский государственный университет");
     expect(sheet.getCell("A1").text).toContain(contextA.groupName);
     expect(Array.from({ length: sheet.rowCount - 6 }, (_, i) => sheet.getCell(i + 7, 6).text).some(text => text.includes(`Ауд. тест ${width}`))).toBe(true);
     const otherData = await (await b.request.get(`/api/schedule/mine?start=${firstDay}&end=${dateKey(until)}&category=lesson&groupId=${contextA.groupId}`)).json();

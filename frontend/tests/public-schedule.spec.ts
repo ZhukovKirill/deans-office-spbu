@@ -13,7 +13,7 @@ for (const width of [360, 390, 768, 1024, 1280, 1440]) {
     });
     await page.goto("/schedule");
     await expect(page.getByRole("heading", { name: "Все расписания" })).toBeVisible();
-    await expect(page.getByText("Общий каталог расписаний университета", { exact: false })).toBeVisible();
+    await expect(page.getByText(/видны всем|данные с сервера|демонстрационн/i)).toHaveCount(0);
     await page.screenshot({ path: `test-results/public-schedule-catalog-${width}.png`, fullPage: true });
     await page.getByRole("link", { name: "ПИ-21", exact: true }).click();
     await expect(page).toHaveURL(/\/schedule\/groups\/pi-21$/);
@@ -48,8 +48,8 @@ for (const width of [360, 390, 768, 1024, 1280, 1440]) {
     await expect(page.getByText("Преподаватели не найдены.")).toBeVisible();
     await page.getByRole("link", { name: "На главную", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
-    await page.getByRole("link", { name: "Расписание", exact: true }).click();
-    await page.getByRole("link", { name: "Деканат", exact: true }).click();
+    await page.getByRole("link", { name: "Расписание без входа", exact: true }).click();
+    await page.getByRole("link", { name: "Санкт-Петербургский государственный университет", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     expect(protectedRequests).toEqual([]);
   });

@@ -6,7 +6,7 @@ import { useSchedulePaths } from "./paths";
 function useItems() {
   const paths = useSchedulePaths();
   const { session } = useSession();
-  const teacher = !!session?.roles.includes("Teacher") && !session.roles.includes("Dean") && !!session.permissions.some(p => p.permission === "schedule.write");
+  const teacher = !!session?.roles.includes("Teacher") && !!session.permissions.some(p => p.permission === "schedule.write");
   const inSchedule = paths.pathname === paths.base || paths.pathname.startsWith(`${paths.base}/`);
   const editing = paths.staff && paths.pathname === `${paths.base}/edit`;
   return { ...paths, items: [
@@ -18,7 +18,7 @@ function useItems() {
 export function ScheduleNavigation() {
   const { pathname, base, catalog, staff, items } = useItems();
   const { session } = useSession();
-  const teacher = !!session?.roles.includes("Teacher") && !session.roles.includes("Dean") && !!session.permissions.some(p => p.permission === "schedule.write");
+  const teacher = !!session?.roles.includes("Teacher") && !!session.permissions.some(p => p.permission === "schedule.write");
   const [open, setOpen] = useState(false);
   if (staff && !teacher) return <NavLink to={catalog} className={({ isActive }) => isActive ? "nav-link active" : "nav-link"} aria-current={pathname.startsWith(base) ? "page" : undefined}>
     <CalendarDays aria-hidden="true" /><span>Расписания</span>

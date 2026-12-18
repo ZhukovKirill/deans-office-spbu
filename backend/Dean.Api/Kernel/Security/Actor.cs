@@ -20,7 +20,7 @@ public sealed record PermissionGrant(string Permission, Guid? GroupId);
 public sealed record Actor(string UserId, Guid UniversityId, string DisplayName, string[] Roles, string? StudentId, PermissionGrant[] Grants)
 {
     public bool Can(string permission, Guid universityId, Guid? groupId) =>
-        UniversityId == universityId && Roles.Contains("Staff") && Permissions.All.Contains(permission) && (permission != Permissions.GradesCorrect || Roles.Contains("Dean")) &&
+        UniversityId == universityId && Roles.Contains("Staff") && Permissions.All.Contains(permission) && permission is not (Permissions.GradesCorrect or Permissions.RequestsManage) &&
         Grants.Any(g => g.Permission == permission &&
             (Permissions.IsUniversityWide(permission)
                 ? g.GroupId is null
@@ -45,7 +45,7 @@ internal sealed class CurrentActor(IHttpContextAccessor http, AppDbContext db) :
             return null;
         var roles = await (from ur in db.UserRoles join r in db.Roles on ur.RoleId equals r.Id where ur.UserId == user.Id select r.Name!).ToArrayAsync(ct);
         var studentId = await db.StudentProfiles.Where(x => x.UserId == user.Id && x.UniversityId == user.UniversityId).Select(x => x.UserId).SingleOrDefaultAsync(ct);
-        var grants = await db.StaffGrants.Where(x => x.UserId == user.Id && x.UniversityId == user.UniversityId).Select(x => new PermissionGrant(x.Permission, x.GroupId)).ToArrayAsync(ct);
+        var grants = await db.StaffGrants.Where(x => x.UserId == user.Id && x.UniversityId == user.UniversityId && x.Permission != Permissions.RequestsManage && x.Permission != Permissions.GradesCorrect).Select(x => new PermissionGrant(x.Permission, x.GroupId)).ToArrayAsync(ct);
         return new(user.Id, user.UniversityId, user.DisplayName, roles, studentId, grants);
     }
 }

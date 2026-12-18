@@ -3,9 +3,10 @@ import { Link, useNavigate, useLocation, useSearchParams } from "react-router-do
 import { LoaderCircle } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { PasswordField, TextField } from "../../components/ui/primitives";
-import { Brand, PrototypeNotice } from "../../shared/brand";
+import { Brand } from "../../shared/brand";
 import { api, ApiError, type Session } from "../../shared/api";
 import { useSession } from "../../shared/session";
+import { localAccounts } from "./localAccounts";
 import { setTabLoginPending } from "./tabAccount";
 const destination = (s: Session | null | undefined) =>
   s?.areas.includes("student")
@@ -23,8 +24,9 @@ export function Login() {
   const [params] = useSearchParams();
   const location = useLocation();
   const expired = location.state?.expired || params.get("expired") === "1";
-  const requestedRole = location.state?.role ?? params.get("role");
-  const roleLabel = requestedRole === "student" ? "студента" : requestedRole === "staff" ? "сотрудника" : null;
+  const role = location.state?.role ?? params.get("role");
+  const requestedRole: "student" | "staff" | undefined = role === "student" || role === "staff" ? role : undefined;
+  const roleLabel = requestedRole === "student" ? "студента" : requestedRole === "staff" ? "преподавателя" : null;
   const navigate = useNavigate();
   const { session, accountChanged, refresh, logout } = useSession();
   useEffect(() => {
@@ -35,12 +37,12 @@ export function Login() {
     e.preventDefault();
     if (lock.current) return;
     const data = new FormData(e.currentTarget),
-      username = String(data.get("username")),
+      username = String(data.get("username")).trim(),
       password = String(data.get("password"));
     const errors = {
-      username: !username.trim()
+      username: !username
         ? "Введите логин"
-        : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username)
+        : !localAccounts && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username)
           ? "Введите электронную почту"
           : "",
       password: !password ? "Введите пароль" : "",
@@ -59,9 +61,9 @@ export function Login() {
     setTabLoginPending(true);
     setBusy(true);
     try {
-      await api.login(username, password);
+      await api.login(username, password, requestedRole);
       const current = await refresh(true);
-      const to = destination(current);
+      const to = requestedRole && current?.areas.includes(requestedRole) ? "/" + requestedRole : destination(current);
       if (to) navigate(to);
       else
         setError(
@@ -84,30 +86,29 @@ export function Login() {
   return (
     <main className="auth-layout">
       <section className="auth-panel">
-        <Brand />
-        <form ref={form} onSubmit={submit} noValidate aria-busy={busy}>
+        <div className="auth-masthead"><Brand /></div>
+        <form key={requestedRole} ref={form} onSubmit={submit} autoComplete="off" noValidate aria-busy={busy}>
           <h1>{roleLabel ? `Вход для ${roleLabel}` : "Вход в кабинет"}</h1>
-          {roleLabel && <p className="muted">Войдите под своей учётной записью. Доступные разделы определяются правами аккаунта.</p>}
           {expired && <p role="status">Сеанс завершён. Войдите снова</p>}
           <TextField
             id="username"
             name="username"
             label="Логин"
-            description="Электронная почта"
-            type="email"
-            autoComplete="username"
+            description={localAccounts ? undefined : "Электронная почта"}
+            type={localAccounts ? "text" : "email"}
+            autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
             required
             maxLength={256}
-            aria-label="Логин — Электронная почта"
+            aria-label={localAccounts ? undefined : "Логин — Электронная почта"}
             error={fields.username}
           />
           <PasswordField
             id="password"
             name="password"
             label="Пароль"
-            autoComplete="current-password"
+            autoComplete="off"
             required
             maxLength={256}
             error={fields.password}
@@ -137,15 +138,10 @@ export function Login() {
             </Button>
           )}
         </form>
-        <Link className="auth-back" to="/">
-          ← Вернуться на главную
-        </Link>
-        <aside className="public-information" aria-label="Помощь со входом">
-          <h2>Нет логина или пароля?</h2>
-          <p>Воспользуйтесь демонстрационными контактами для вопросов по доступу.</p>
-          <Link to="/contacts">Контакты и помощь</Link>
-        </aside>
-        <PrototypeNotice />
+        <nav className="auth-links" aria-label="Помощь со входом">
+          <Link to="/">← Выбрать роль</Link>
+          <Link to="/contacts">Помощь со входом</Link>
+        </nav>
       </section>
     </main>
   );

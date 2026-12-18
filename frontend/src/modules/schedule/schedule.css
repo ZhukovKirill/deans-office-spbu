@@ -5,9 +5,6 @@
 .schedule-page > h1 {
   margin-bottom: 8px;
 }
-.schedule-page > .demo-notice {
-  margin: 8px 0 16px;
-}
 .schedule-view-header {
   display: flex;
   flex-wrap: wrap;

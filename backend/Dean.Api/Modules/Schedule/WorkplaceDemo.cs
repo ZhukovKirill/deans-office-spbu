@@ -89,7 +89,7 @@ public sealed class WorkplaceDemo(AppDbContext db, UserManager<ApplicationUser> 
     }
     private async Task<ApplicationUser> Account(string email, string name, string role)
     {
-        var user = await users.FindByEmailAsync(email);
+        var user = await DemoAccountLookup.Find(users, email);
         if (user is not null) return user;
         user = new ApplicationUser { UserName = email, Email = email, DisplayName = name, UniversityId = ScheduleDemo.University };
         var result = await users.CreateAsync(user, config["Demo:StaffPassword"]!);

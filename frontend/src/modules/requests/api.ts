@@ -5,14 +5,9 @@ export type ServerRequest = components['schemas']['RequestDto'];
 export function adapt(x: ServerRequest): RequestRecord {
   return { ...x, input: x.input as RequestInput, status: x.status as RequestRecord['status'], rejectionReason: x.rejectionReason ?? undefined, history: x.history, version: Number(x.version) };
 }
-export async function getDetail(id: string, staff = false) {
-  const result = staff ? await client.GET('/api/requests/staff/{id}', { params: { path: { id } } }) : await client.GET('/api/requests/student/{id}', { params: { path: { id } } });
+export async function getDetail(id: string) {
+  const result = await client.GET('/api/requests/student/{id}', { params: { path: { id } } });
   await check(result.response, result.error); return adapt(result.data!);
-}
-export async function loadStaffActionRequiredCount(signal: AbortSignal) {
-  const result = await client.GET('/api/requests/staff/summary', { signal });
-  await check(result.response, result.error);
-  return Number(result.data!.actionRequiredCount);
 }
 export const liveSource: RequestSource = {
   async load() { const r = await client.GET('/api/requests/student'); await check(r.response, r.error); return r.data!.map(adapt); },

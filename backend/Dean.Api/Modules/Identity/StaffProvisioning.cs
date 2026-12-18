@@ -37,6 +37,7 @@ public static class StaffProvisioning
                 if (input.Length != 4 || value is not ("Staff" or "Teacher" or "Dean")) throw new ArgumentException("Unknown working role.");
                 if (input[0] == "assign-role")
                 {
+                    if (value == "Dean") throw new ArgumentException("Dean access is disabled.");
                     if (!await roles.RoleExistsAsync(value)) Check(await roles.CreateAsync(new IdentityRole(value)));
                     if (!await users.IsInRoleAsync(user, value)) Check(await users.AddToRoleAsync(user, value));
                     if (value != "Staff")
@@ -61,7 +62,7 @@ public static class StaffProvisioning
                     if (input.Length != 5 || !Guid.TryParse(input[4], out var parsed) || !await db.StudyGroups.AnyAsync(x => x.Id == parsed && x.UniversityId == universityId, ct)) throw new ArgumentException("Valid university group required.");
                     groupId = parsed;
                 }
-                if (input[0] == "grant" && value == Permissions.GradesCorrect && !await users.IsInRoleAsync(user, "Dean")) throw new ArgumentException("Correction requires Dean working role.");
+                if (input[0] == "grant" && value is (Permissions.GradesCorrect or Permissions.RequestsManage)) throw new ArgumentException("This permission is no longer available.");
                 var grants = await db.StaffGrants.Where(x => x.UserId == user.Id && x.UniversityId == universityId && x.Permission == value && x.GroupId == groupId).ToArrayAsync(ct);
                 if (input[0] == "revoke-grant") db.RemoveRange(grants);
                 else if (grants.Length == 0) db.StaffGrants.Add(new() { Id = Guid.NewGuid(), UniversityId = universityId, UserId = user.Id, Permission = value, GroupId = groupId });

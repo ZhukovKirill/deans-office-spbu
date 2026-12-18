@@ -24,7 +24,7 @@ public static class DemoSeed
             db.Universities.Add(new()
             {
                 Id = universityId,
-                Name = "Университет Северного Сияния (вымышленный)"
+                Name = "Санкт-Петербургский государственный университет"
             });
             await db.SaveChangesAsync();
         }
@@ -43,14 +43,14 @@ public static class DemoSeed
         await db.SaveChangesAsync();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-        foreach (var role in new[] { "Student", "Staff", "Teacher", "Dean" })
+        foreach (var role in new[] { "Student", "Staff", "Teacher" })
         if (!await roles.RoleExistsAsync(role))
             Check(await roles.CreateAsync(new(role)));
         string? teacherId = null;
         for (var i = 0; i < 3; i++)
         {
             var email = i < 2 ? $"student{i + 1}@demo.invalid" : "staff@demo.invalid";
-            var user = await users.FindByEmailAsync(email);
+            var user = await DemoAccountLookup.Find(users, email);
             var created = user is null;
             if (user is null)
             {
@@ -110,15 +110,49 @@ public static class DemoSeed
         await Dean.Api.Modules.AcademicPerformance.AcademicDemoSeed.Run(db, universityId, groupId);
         // Fresh workplace fixtures use a coherent two-week calendar. Existing legacy entries are preserved.
         await scope.ServiceProvider.GetRequiredService<WorkplaceDemo>().Initialize();
-        await StaffDemoSeed.Run(db, users, passwords[2]!, universityId);
         await StaffDemoSeed.UpgradeKnownAccounts(db, users, universityId);
-        await StaffDemoSeed.UpgradeDeanGroupAccess(db, users, universityId);
         await scope.ServiceProvider.GetRequiredService<Dean.Api.Modules.AcademicPerformance.WorkplaceAcademicDemoSeed>().Initialize();
-        var personalizedRequests = config.GetValue<bool>("Demo:Requests");
-        var personalizedStudent = personalizedRequests ? (await users.FindByEmailAsync("student1@demo.invalid"))!.Id : null;
-        await scope.ServiceProvider.GetRequiredService<Dean.Api.Modules.Requests.WorkplaceRequestsDemoSeed>().Initialize(excludedStudentId: personalizedStudent);
-        if (personalizedRequests)
-            await Dean.Api.Modules.Requests.RequestDemoSeed.Run(db, scope.ServiceProvider.GetRequiredService<Dean.Api.Modules.Notifications.IRequestNotifications>(), universityId);
+        if (scope.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment()
+            && config["Demo:LocalStudentPassword"] is { Length: > 0 } studentPassword
+            && config["Demo:LocalTeacherPassword"] is { Length: > 0 } teacherPassword)
+            await SetLocalCredentials(db, users, universityId, studentPassword, teacherPassword,
+                config.GetValue<bool>("Demo:UseLocalLogins"));
+    }
+
+    // Only the local initializer receives these values. Keep Identity's normal password policy intact.
+    private static async Task SetLocalCredentials(AppDbContext db, UserManager<ApplicationUser> users,
+        Guid universityId, string studentPassword, string teacherPassword, bool useLocalLogins)
+    {
+        string[] teachers = ["staff@demo.invalid", "teacher2@demo.invalid", "teacher3@demo.invalid"];
+        var students = new List<string> { "student1@demo.invalid", "student2@demo.invalid" };
+        for (var group = 1; group <= 3; group++)
+            for (var index = 1; index <= 10; index++)
+                students.Add($"group{group}.student{index}@demo.invalid");
+
+        var emails = students.Concat(teachers).ToArray();
+        var accounts = await db.Users.Where(u => u.UniversityId == universityId &&
+            (emails.Contains(u.Email!) || u.UserName == "student" || u.UserName == "teacher")).ToListAsync();
+        foreach (var account in accounts)
+        {
+            // Preserve the profile email and all existing links to the account's ID.
+            var login = account.Email switch
+            {
+                "student1@demo.invalid" => "student",
+                "staff@demo.invalid" => "teacher",
+                _ => account.UserName is "student" or "teacher" ? account.UserName : null
+            };
+            if (useLocalLogins && login is not null && account.UserName != login)
+                Check(await users.SetUserNameAsync(account, login));
+            if (useLocalLogins && login is not null)
+            {
+                var email = login + "@spbu.ru";
+                if (account.Email != email) Check(await users.SetEmailAsync(account, email));
+            }
+            var password = account.UserName == "teacher" || teachers.Contains(account.Email) ? teacherPassword : studentPassword;
+            if (await users.CheckPasswordAsync(account, password)) continue;
+            account.PasswordHash = users.PasswordHasher.HashPassword(account, password);
+            Check(await users.UpdateSecurityStampAsync(account));
+        }
     }
     private static void Check(IdentityResult result)
     {

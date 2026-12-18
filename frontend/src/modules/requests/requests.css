@@ -6,7 +6,6 @@
 .requests input,.requests select,.requests textarea {min-height:44px;width:100%;min-width:0;border:1px solid var(--color-control-border);border-radius:10px;padding:.75rem;background:var(--color-surface-raised);font:inherit;}
 .requests textarea {min-height:8rem;resize:vertical;}
 .requests .card,.request-details dd {overflow-wrap:anywhere;}
-.request-demo {padding:1rem;border:1px solid var(--color-border);border-radius:10px;color:var(--color-text-muted);}
 .request-list {list-style:none;padding:0;display:grid;gap:1rem;}
 .request-actions,.request-steps {display:flex;flex-wrap:wrap;gap:1rem;}
 .request-steps {padding-left:1.5rem;}

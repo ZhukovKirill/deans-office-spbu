@@ -13,7 +13,7 @@ import { Denied, ErrorState, Loading } from "./states";
 import { modulePages } from "../modules/sections";
 import type { Area, ModulePage } from "./module";
 import { Button } from "../components/ui/button";
-import { Brand, PrototypeNotice } from "./brand";
+import { Brand } from "./brand";
 export function PageAccess({
   page,
   children,
@@ -114,11 +114,7 @@ function CabinetContent({ area }: { area: Area }) {
     .slice(0, 2)
     .map((v) => v[0])
     .join("");
-  const roleLabels: Record<string, string> = { Teacher: "Преподаватель", Dean: "Сотрудник деканата", Student: "Студент" };
-  const activeRole = area === "student" ? "Студент" : session.roles
-    .filter(role => role !== "Staff")
-    .map(role => roleLabels[role] ?? role)
-    .join(" · ") || "Сотрудник университета";
+  const activeRole = area === "student" ? "Студент" : "Преподаватель";
   return (
     <div
       className={
@@ -131,7 +127,6 @@ function CabinetContent({ area }: { area: Area }) {
       <header className="cabinet-header">
         <div className="cabinet-brand">
           <Brand to={"/" + area} onClick={() => setNavigationVersion(value => value + 1)} />
-          {area === "student" && <p>Студенческий портал</p>}
         </div>
         <div className="profile-control">
           <button
@@ -153,7 +148,7 @@ function CabinetContent({ area }: { area: Area }) {
                 .filter((a) => a !== area)
                 .map((a) => (
                   <Link key={a} to={"/" + a}>
-                    {a === "staff" ? "Кабинет сотрудника" : "Кабинет студента"}
+                    {a === "staff" ? "Кабинет преподавателя" : "Кабинет студента"}
                   </Link>
                 ))}
               <Button
@@ -187,8 +182,7 @@ function CabinetContent({ area }: { area: Area }) {
               const path = p.navigationPath ?? p.path;
               const Icon = icons[path] ?? FileText;
               const journal = area === "staff" && path === "academic-performance" && (
-                session.roles.includes("Dean") ||
-                session.roles.includes("Teacher") && !session.roles.includes("Dean") &&
+                session.roles.includes("Teacher") &&
                   session.permissions.some(grant => grant.permission === "journal.write")
               );
               return (
@@ -209,9 +203,6 @@ function CabinetContent({ area }: { area: Area }) {
         </nav>
         <main ref={main} id="cabinet-main" className="cabinet-main">
           <Outlet />
-          <footer>
-            <PrototypeNotice />
-          </footer>
         </main>
       </div>
     </div>

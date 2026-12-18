@@ -57,7 +57,7 @@ test('employee publication keeps input and operation on retry at 360px', async (
   await page.getByRole('button', { name: 'Опубликовать', exact: true }).click(); await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByLabel('Текст объявления', { exact: true })).toHaveValue('Подробности объявления');
   await page.getByLabel('Текст объявления', { exact: true }).focus();
-  await expect(page.getByLabel('Текст объявления', { exact: true })).toHaveCSS('outline-color', 'rgb(0, 87, 231)');
+  await expect(page.getByLabel('Текст объявления', { exact: true })).toHaveCSS('outline-color', 'rgb(159, 45, 32)');
   await page.screenshot({ path: 'test-results/notifications-staff-error-360.png', fullPage: true });
   await page.getByRole('button', { name: 'Опубликовать', exact: true }).click(); await expect(page.getByRole('status')).toContainText('Объявление опубликовано');
   expect(bodies[0].operationId).toEqual(bodies[1].operationId);

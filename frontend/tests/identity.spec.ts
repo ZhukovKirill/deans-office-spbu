@@ -109,14 +109,14 @@ test("two student profiles, mobile navigation and logout", async ({
   }
 });
 
-test("staff has a separate mobile workspace and applicants stay public", async ({
+test("teachers have a separate workspace and the old applicant route redirects", async ({
   page,
 }) => {
   const password = process.env.DEMO_STAFF_PASSWORD;
   if (!password) throw new Error("Set DEMO_STAFF_PASSWORD");
   await page.goto("/applicants");
   await expect(
-    page.getByRole("heading", { name: "Будущим студентам" }),
+    page.getByRole("heading", { name: "Вход в личный кабинет" }),
   ).toBeVisible();
   await page.goto("/staff");
   await expect(page).toHaveURL(/login/);
@@ -124,15 +124,15 @@ test("staff has a separate mobile workspace and applicants stay public", async (
   await page.getByLabel("Пароль", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page).toHaveURL(/staff/);
-  await expect(page.getByText("Рабочее место сотрудника", { exact: true })).toBeVisible();
+  await expect(page.getByText("Кабинет преподавателя", { exact: true })).toBeVisible();
   const contextResponse = await page.request.get("/api/identity/staff-context");
   expect(contextResponse.ok()).toBeTruthy();
   const context = await contextResponse.json();
   expect(context.roles).toContain("Teacher");
   expect(context.groups.length).toBeGreaterThan(0);
   expect(context.assignments.length).toBeGreaterThan(0);
-  await expect(page.getByText("Ваши роли: Преподаватель")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Заполнить журнал занятий", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Итоговые оценки" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Открыть журнал занятий", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Проверить итоговые результаты", exact: true })).toHaveCount(0);
   for (const group of context.groups) {
     const assignment = page.locator(".staff-assignment").filter({

@@ -26,16 +26,6 @@ public static class JournalEndpoints
         ICurrentActor current, AccessGuard guard, AppDbContext db, CancellationToken ct)
     {
         var actor = (await current.Get(ct))!;
-        if (actor.Roles.Contains("Dean"))
-        {
-            var groupIds = actor.Grants
-                .Where(x => x.GroupId is not null && actor.Can(Permissions.GradesCorrect, actor.UniversityId, x.GroupId))
-                .Select(x => x.GroupId!.Value).Distinct().ToArray();
-            foreach (var groupId in groupIds)
-                await guard.Require(Permissions.GradesCorrect, actor.UniversityId, groupId, ct);
-            return Results.Ok(await ListCoursesForGroups(db, actor.UniversityId, groupIds, ct));
-        }
-
         if (!actor.Roles.Contains("Teacher")) return Results.Forbid();
         var assignments = await db.Set<TeachingAssignment>().AsNoTracking()
             .Where(x => x.UniversityId == actor.UniversityId && x.TeacherUserId == actor.UserId)
@@ -80,17 +70,9 @@ public static class JournalEndpoints
             .SingleOrDefaultAsync(x => x.Id == courseId && x.UniversityId == actor.UniversityId, ct);
         if (course is null) return KernelHttp.Problem(ctx, 404, "course_not_found");
 
-        var dean = actor.Roles.Contains("Dean");
-        if (dean)
-        {
-            await guard.Require(Permissions.GradesCorrect, actor.UniversityId, course.GroupId, ct);
-        }
-        else
-        {
-            if (!actor.Roles.Contains("Teacher") || !await Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct))
-                return Results.Forbid();
-            await guard.Require(Permissions.JournalWrite, actor.UniversityId, course.GroupId, ct);
-        }
+        if (!actor.Roles.Contains("Teacher") || !await Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct))
+            return Results.Forbid();
+        await guard.Require(Permissions.JournalWrite, actor.UniversityId, course.GroupId, ct);
 
         var lessons = await schedule.List(actor.UniversityId, course.Id, ct);
         var students = await directory.Students(actor.UniversityId, course.GroupId, ct);
@@ -121,19 +103,17 @@ public static class JournalEndpoints
         HttpContext ctx, CancellationToken ct)
     {
         var actor = (await current.Get(ct))!;
-        var dean = actor.Roles.Contains("Dean");
-        if (!dean && !actor.Roles.Contains("Teacher")) return Results.Forbid();
+        if (!actor.Roles.Contains("Teacher")) return Results.Forbid();
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var lesson = await schedule.GetForUpdate(actor.UniversityId, lessonId, ct);
         if (lesson is null) return KernelHttp.Problem(ctx, 404, "lesson_not_found");
-        var permission = dean ? Permissions.GradesCorrect : Permissions.JournalWrite;
-        await guard.Require(permission, actor.UniversityId, lesson.GroupId, ct);
+        await guard.Require(Permissions.JournalWrite, actor.UniversityId, lesson.GroupId, ct);
 
         var course = await db.Set<AcademicCourse>().SingleOrDefaultAsync(x => x.UniversityId == actor.UniversityId
             && x.Id == lesson.CourseId && x.GroupId == lesson.GroupId && x.SemesterId == lesson.SemesterId, ct);
         if (course is null) return KernelHttp.Problem(ctx, 409, "lesson_course_unlinked");
-        if (!dean && !await Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct)) return Results.Forbid();
+        if (!await Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct)) return Results.Forbid();
         if (lesson.IsCancelled || lesson.StartsAt > clock.GetUtcNow()) return KernelHttp.Problem(ctx, 409, "lesson_not_editable");
 
         JournalRules.Validate(input.Rows);
@@ -153,15 +133,11 @@ public static class JournalEndpoints
 
         foreach (var row in previousRows)
         {
-            if (dean && row.Input.Attendance != row.PreviousAttendance)
-                return KernelHttp.Problem(ctx, 403, "dean_cannot_edit_attendance");
-            if (!dean && row.Entry?.Grade is not null && row.Input.Grade != row.PreviousGrade)
-                return KernelHttp.Problem(ctx, 403, "grade_correction_forbidden");
-            if (!dean && !string.IsNullOrWhiteSpace(row.Input.Reason))
-                return KernelHttp.Problem(ctx, 400, "grade_reason_not_allowed");
-            if (dean && row.PreviousGrade is not null && row.Input.Grade != row.PreviousGrade
-                && string.IsNullOrWhiteSpace(row.Input.Reason))
+            var correcting = row.PreviousGrade is not null && row.Input.Grade != row.PreviousGrade;
+            if (correcting && string.IsNullOrWhiteSpace(row.Input.Reason))
                 return KernelHttp.Problem(ctx, 400, "grade_correction_reason_required");
+            if (!correcting && !string.IsNullOrWhiteSpace(row.Input.Reason) && row.Input.Grade != row.PreviousGrade)
+                return KernelHttp.Problem(ctx, 400, "grade_reason_not_allowed");
         }
 
         var changedRows = previousRows.Where(x => x.PreviousGrade != x.Input.Grade
@@ -186,7 +162,7 @@ public static class JournalEndpoints
 
             entry.Grade = changed.Input.Grade;
             entry.Attendance = changed.Input.Attendance;
-            if (dean && changed.PreviousGrade is not null && changed.Input.Grade != changed.PreviousGrade)
+            if (changed.PreviousGrade is not null && changed.Input.Grade != changed.PreviousGrade)
                 entry.CorrectionReason = changed.Input.Reason!.Trim();
             else if (changed.PreviousGrade is null && changed.Input.Grade is not null)
                 entry.CorrectionReason = null;
@@ -199,7 +175,7 @@ public static class JournalEndpoints
         foreach (var changed in changedRows.Where(x => x.PreviousGrade != x.Input.Grade))
             gradeNotifications.GradeChanged(actor.UniversityId, changed.Input.StudentId, lessonId,
                 course.Name, journal.Date, changed.PreviousGrade, changed.Input.Grade, journal.Version, changedAt);
-        await audit.Record(dean && changedRows.Any(x => x.PreviousGrade != x.Input.Grade)
+        await audit.Record(changedRows.Any(x => x.PreviousGrade is not null && x.PreviousGrade != x.Input.Grade)
             ? "academic_performance.grade_corrected" : "academic_performance.journal_saved", lessonId.ToString(), ct);
 
         try

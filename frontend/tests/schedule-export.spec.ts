@@ -42,7 +42,7 @@ for (const entity of ["group", "teacher"] as const) {
       const { workbook, sheet, filename } = await download(page, testInfo.outputPath("schedule.xlsx"));
       expect(workbook.worksheets).toHaveLength(1);
       expect(sheet.getCell("A1").text).toContain(entity === "group" ? "ПИ-21" : "Иван Викторович Лебедев");
-      expect(sheet.getCell("A3").text).toBe("Общее расписание университета. Данные с сервера.");
+      expect(sheet.getCell("A3").text).toBe("Санкт-Петербургский государственный университет");
       expect(sheet.getCell("A4").text).toContain("Московское время · UTC+3");
       expect(sheet.views[0]).toMatchObject({ state: "frozen", ySplit: 6 });
       const rows = Array.from({ length: sheet.rowCount - 6 }, (_, i) => sheet.getRow(i + 7));

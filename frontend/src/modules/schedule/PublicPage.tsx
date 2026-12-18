@@ -26,7 +26,6 @@ export function PublicSchedulePage() {
     <ArrowLeft aria-hidden="true" />На главную
   </Link>}>
     <main id="public-main" ref={main} tabIndex={-1} className="schedule-page public-schedule-main">
-      <aside className="demo-notice">Общий каталог расписаний университета. Данные с сервера; изменения преподавателей видны всем.</aside>
       <Routes>
         <Route index element={<CatalogPage />} />
         <Route path="groups/:groupId" element={<GroupPage />} />

@@ -94,18 +94,8 @@ export function HomeSummaries({
     status: "success",
     data: value,
   });
-  const demonstrationSections = [
-    !blocks?.lesson && "ближайшее занятие",
-    !blocks?.event && "важное событие",
-    !livePerformance && "успеваемость",
-    !liveRequests && "заявки",
-    !liveNotifications && "уведомления",
-  ].filter((section): section is string => !!section);
   return (
     <>
-      {demonstrationSections.length > 0 && <aside className="demo-notice">
-        Демонстрационные данные: {demonstrationSections.join(", ")}. Пример на {date(data.asOf)}.
-      </aside>}
       <div className="home-grid">
         <SummaryCard
           title="Ближайшее занятие"
@@ -234,7 +224,6 @@ export function HomeSummaries({
   );
 }
 
-const requestLabels = { in_review: "На рассмотрении" };
 export function StudentHome() {
 
   const { session } = useSession();

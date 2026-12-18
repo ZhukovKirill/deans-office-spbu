@@ -7,16 +7,15 @@ import { RequestFailure, useRemote } from "./remote";
 import { Overview, AllResults } from "./Views";
 import { DisciplinePage } from "./DisciplinePage";
 import { type PerformanceLoader, type SemesterCatalog } from "./model";
+import { SemesterField } from "./SemesterField";
 import "./performance.css";
 
 export function Page({
   loader = loadPerformance,
   catalogLoader = loadSemesters,
-  demonstration = false,
 }: {
   loader?: PerformanceLoader;
   catalogLoader?: (signal: AbortSignal) => Promise<SemesterCatalog>;
-  demonstration?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const catalog = useRemote("semesters", catalogLoader);
@@ -72,20 +71,18 @@ export function Page({
         description={!disciplineId && !all ? "Оценки и результаты обучения" : undefined}
         headingProps={{ tabIndex: -1, ref: heading }}
         action={<>
-          <SelectField
+          <SemesterField
             id="performance-semester"
-            label="Семестр"
-            value={semester ? semesterId : ""}
-            onChange={(e) => {
+            semesters={semesters}
+            value={semesterId}
+            placeholder="Неизвестный семестр"
+            onChange={(nextId) => {
               const next = new URLSearchParams(params);
-              next.set("semester", e.target.value);
+              next.set("semester", nextId);
               next.delete("discipline");
               setParams(next);
             }}
-          >
-            {!semester && <option value="" disabled>Неизвестный семестр</option>}
-            {semesters.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </SelectField>
+          />
           {all && <SelectField id="academic-result-filter" label="Фильтр результатов" value={filter} onChange={(e) => {
             const next = new URLSearchParams(params);
             next.set("filter", e.target.value);
@@ -149,11 +146,6 @@ export function Page({
             )}
           </>
         )
-      )}
-      {demonstration && (
-        <p className="academic-demo-note">
-          Учебные примеры, не персональные результаты.
-        </p>
       )}
     </div>
   );

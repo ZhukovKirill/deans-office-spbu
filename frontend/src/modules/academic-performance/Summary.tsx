@@ -2,9 +2,10 @@ import { useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { loadPerformance, loadSemesters } from "./api";
 import { RequestFailure, useRemote } from "./remote";
-import { SelectField, Skeleton } from "../../components/ui/primitives";
+import { Skeleton } from "../../components/ui/primitives";
 import { EmptyState } from "../../shared/states";
 import { formatDate } from "./model";
+import { SemesterField } from "./SemesterField";
 import "./performance.css";
 
 export function AcademicSummary() {
@@ -36,27 +37,16 @@ export function AcademicSummary() {
         />
       ) : (
         <>
-          <SelectField
+          <SemesterField
             id="summary-semester"
-            label="Семестр"
-            value={semester ? semesterId : ""}
-            onChange={(e) => {
+            semesters={catalog.data.semesters}
+            value={semesterId}
+            onChange={(nextId) => {
               const next = new URLSearchParams(params);
-              next.set("semester", e.target.value);
+              next.set("semester", nextId);
               setParams(next);
             }}
-          >
-            {!semester && (
-              <option value="" disabled>
-                Выберите семестр
-              </option>
-            )}
-            {catalog.data.semesters.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </SelectField>
+          />
           {!semester ? (
             <p>Выберите доступный семестр.</p>
           ) : result.error ? (

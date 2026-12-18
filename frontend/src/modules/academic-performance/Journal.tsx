@@ -9,7 +9,7 @@ import { formatDay, dateKey, formatTime } from "../schedule/model";
 import { loadStaffContext } from "../identity/staffContext";
 import { useRemote, RequestFailure } from "./remote";
 import { formatSemesterLabel } from "./model";
-import { loadJournal, loadJournalCourses, saveJournal } from "./api";
+import { loadJournal, saveJournal } from "./api";
 
 type JournalLesson = components["schemas"]["JournalLessonDto"];
 type JournalRow = components["schemas"]["JournalRowDto"];
@@ -18,33 +18,26 @@ type Attendance = components["schemas"]["AttendanceMark"];
 
 export function Journal() {
   const [query, setQuery] = useSearchParams();
-  const { session } = useSession();
   const context = useRemote("staff-context", loadStaffContext);
-  const isDean = !!context.data?.roles.includes("Dean");
   const assignments = context.data?.assignments ?? [];
   const groups = context.data?.groups ?? [];
-  const deanCoursesLoad = useCallback((signal: AbortSignal) => loadJournalCourses(signal), []);
-  const deanCourses = useRemote(isDean ? "dean-journal-courses" : "", deanCoursesLoad);
   const courseId = query.get("course") ?? "";
   const lessonLoad = useCallback((signal: AbortSignal) => loadJournal(courseId, signal), [courseId]);
   const teacherCourse = assignments.find(x => x.courseId === courseId);
-  const deanCourse = deanCourses.data?.find(x => x.courseId === courseId);
-  const selectedCourse = isDean ? deanCourse : teacherCourse ? {
+  const selectedCourse = teacherCourse ? {
     ...teacherCourse,
     groupName: groups.find(g => g.id === teacherCourse.groupId)?.name ?? "Группа",
   } : undefined;
   const journal = useRemote(selectedCourse ? courseId : "", lessonLoad);
   const lessons = journal.data?.lessons ?? [];
-  const courseChoices: JournalCourse[] = isDean
-    ? deanCourses.data ?? []
-    : assignments.map(x => ({
+  const courseChoices: JournalCourse[] = assignments.map(x => ({
       courseId: x.courseId,
       courseName: x.courseName,
       groupId: x.groupId,
       groupName: groups.find(g => g.id === x.groupId)?.name ?? "Группа",
       semesterId: x.semesterId,
     }));
-  const defaultCourseId = isDean ? deanCourses.data?.[0]?.courseId : courseChoices[0]?.courseId;
+  const defaultCourseId = courseChoices[0]?.courseId;
 
   useEffect(() => {
     if (!courseId && defaultCourseId) {
@@ -53,37 +46,27 @@ export function Journal() {
   }, [courseId, defaultCourseId, setQuery]);
 
   return <div className="journal">
-    {context.error ? <RequestFailure error={context.error} retry={context.retry} /> : !context.data ? <p role="status">Загружаем назначения…</p> : !isDean && !assignments.length ? <p>Учебных назначений пока нет.</p> : null}
-    {context.data && (isDean
-      ? deanCourses.error
-        ? <RequestFailure error={deanCourses.error} retry={deanCourses.retry} hideDeniedForDean />
-        : !deanCourses.data ? <p role="status">Загружаем дисциплины…</p>
-          : !deanCourses.data.length ? <p>Нет дисциплин в группах, доступных для исправления оценок.</p>
-            : <SelectField id="journal-course" label="Группа и дисциплина" value={courseId} onChange={e => setQuery({ view: "journal", course: e.target.value })}>
-              <option value="">Выберите группу и дисциплину</option>
-              {deanCourses.data.map(x => <option value={x.courseId} key={x.courseId}>{x.groupName} · {x.courseName} · {formatSemesterLabel(x.semesterId)}</option>)}
-            </SelectField>
-      : !!assignments.length && <SelectField id="journal-course" label="Группа и дисциплина" value={courseId} onChange={e => setQuery({ view: "journal", course: e.target.value })}>
+    {context.error ? <RequestFailure error={context.error} retry={context.retry} /> : !context.data ? <p role="status">Загружаем назначения…</p> : !assignments.length ? <p>Учебных назначений пока нет.</p> : null}
+    {context.data && !!assignments.length && <SelectField id="journal-course" label="Группа и дисциплина" value={courseId} onChange={e => setQuery({ view: "journal", course: e.target.value })}>
         <option value="">Выберите назначение</option>
         {courseChoices.map(x => <option value={x.courseId} key={x.courseId}>{x.groupName} · {x.courseName} · {formatSemesterLabel(x.semesterId)}</option>)}
-      </SelectField>)}
+      </SelectField>}
 
     {selectedCourse && (journal.error
-      ? <RequestFailure error={journal.error} retry={journal.retry} hideDeniedForDean={isDean} />
+      ? <RequestFailure error={journal.error} retry={journal.retry} />
       : !journal.data ? <p role="status">Загружаем журнал…</p>
         : <>
           {!lessons.length
             ? <p>Занятий по этой дисциплине пока нет.</p>
-            : <JournalMatrix lessons={lessons} courseId={courseId} courseName={selectedCourse.courseName} isDean={isDean} reload={journal.retry} />}
+            : <JournalMatrix lessons={lessons} courseId={courseId} courseName={selectedCourse.courseName} key={courseId} reload={journal.retry} />}
         </>)}
   </div>;
 }
 
-function JournalMatrix({ lessons, courseId, courseName, isDean, reload }: {
+function JournalMatrix({ lessons, courseId, courseName, reload }: {
   lessons: JournalLesson[];
   courseId: string;
   courseName: string;
-  isDean: boolean;
   reload: () => void;
 }) {
   const [currentLessons, setCurrentLessons] = useState(lessons);
@@ -95,7 +78,7 @@ function JournalMatrix({ lessons, courseId, courseName, isDean, reload }: {
   const ordered = [...currentLessons].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const students = ordered[0]?.rows ?? [];
   const session = useSession().session;
-  const canTeach = !isDean && !!session?.roles.includes("Teacher");
+  const canTeach = !!session?.roles.includes("Teacher");
 
   useEffect(() => setCurrentLessons(lessons), [lessons]);
   useEffect(() => {
@@ -126,15 +109,16 @@ function JournalMatrix({ lessons, courseId, courseName, isDean, reload }: {
         }),
       }));
       setNotice(grade !== row.grade
-        ? isDean && row.grade !== null ? "Оценка исправлена. Студент получит уведомление." : "Оценка выставлена. Студент получит уведомление."
+        ? row.grade !== null ? "Оценка исправлена. Студент получит уведомление." : "Оценка выставлена. Студент получит уведомление."
         : "Посещаемость сохранена.");
       setCorrection(null);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         setError("Журнал изменился. Загружаем актуальные данные…");
+        setCorrection(null);
         reload();
       } else if (cause instanceof ApiError && cause.status === 403) {
-        setError("Оценку уже выставили. Исправить её может декан.");
+        setError("Доступ к редактированию этого занятия закрыт.");
       } else {
         setError("Не удалось сохранить изменения. Попробуйте ещё раз.");
       }
@@ -148,7 +132,8 @@ function JournalMatrix({ lessons, courseId, courseName, isDean, reload }: {
   return <>
     <section className="academic-panel journal-matrix-panel" aria-label="Оценки по занятиям">
       <h2>Оценки и посещаемость</h2>
-      {error && <p role="alert">{error}</p>}
+      <p className="muted">Чтобы исправить оценку, нажмите на неё и укажите причину изменения.</p>
+      {error && !correction && <p role="alert">{error}</p>}
       {notice && <p className="performance-save-success" role="status">{notice}</p>}
       <div className="journal-matrix-scroll" tabIndex={0} aria-label="Таблица оценок; прокручивается по горизонтали">
         <table className="journal-matrix" aria-label="Оценки по занятиям">
@@ -175,12 +160,8 @@ function JournalMatrix({ lessons, courseId, courseName, isDean, reload }: {
                       ? <select aria-label={`Оценка ${row.fullName}, ${day}`} value="" onChange={event => void saveCell(lesson, row, Number(event.target.value), row.attendance)}>
                         <option value="" disabled>Выбрать</option>{[2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}
                       </select>
-                      : isDean && grade === null && canEdit
-                        ? <select aria-label={`Выставить оценку ${row.fullName}, ${day}`} value="" onChange={event => void saveCell(lesson, row, Number(event.target.value), row.attendance)}>
-                          <option value="" disabled>Выбрать</option>{[2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}
-                        </select>
-                      : isDean && grade !== null && canEdit
-                        ? <Button type="button" variant="outline" className="journal-grade-button" aria-label={`Исправить оценку ${row.fullName}, ${day}: ${grade}`} onClick={() => setCorrection({ lesson, row, grade: String(grade), reason: "" })}>{grade}</Button>
+                      : canTeach && grade !== null && canEdit
+                        ? <Button type="button" variant="outline" className="journal-grade-button" aria-label={`Исправить оценку ${row.fullName}, ${day}: ${grade}`} onClick={() => { setError(""); setCorrection({ lesson, row, grade: String(grade), reason: "" }); }}>{grade}</Button>
                         : grade === null ? <span className="journal-grade-empty">—</span> : <strong className="journal-grade-value">{grade}</strong>}
                     {row.correctionReason && <small className="journal-correction-note" title={`Причина последнего исправления: ${row.correctionReason}`}>Исправлена</small>}
                     {canTeach && canEdit
@@ -213,6 +194,7 @@ function JournalMatrix({ lessons, courseId, courseName, isDean, reload }: {
         <label className="journal-correction-reason" htmlFor="journal-correction-reason">Причина исправления
           <textarea id="journal-correction-reason" required minLength={1} maxLength={1000} value={correction.reason} onChange={event => setCorrection({ ...correction, reason: event.target.value })} />
         </label>
+        {error && <p role="alert">{error}</p>}
         <div className="journal-correction-actions">
           <Button type="button" variant="outline" onClick={() => setCorrection(null)}>Отмена</Button>
           <Button type="submit" variant="primary" disabled={busy || !correction.reason.trim() || Number(correction.grade) === correction.row.grade}>{busy ? "Сохраняем…" : "Сохранить исправление"}</Button>
