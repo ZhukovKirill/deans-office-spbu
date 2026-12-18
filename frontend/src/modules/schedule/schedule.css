@@ -483,6 +483,11 @@
   .schedule-week-range-compact { font-variant-numeric: tabular-nums; }
 }
 
+@media (max-width: 599px) {
+  /* The desktop flex basis becomes an unnecessary vertical gap in the stacked header. */
+  .schedule-view-header > .page-header-copy { flex: 0 1 auto; }
+}
+
 .schedule-calendar-month { gap: 4px; }
 .schedule-calendar-month select { min-width: 0; min-height: 44px; border: 1px solid var(--color-control-border); border-radius: 8px; padding: 4px; background: var(--color-surface-raised); font: inherit; font-size: 14px; }
 .schedule-calendar-month select:first-of-type { flex: 1; }

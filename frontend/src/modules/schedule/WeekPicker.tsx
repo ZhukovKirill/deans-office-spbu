@@ -52,15 +52,20 @@ export function WeekPicker({ selected, today, onSelect }: { selected: string; to
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const outsideFocus = (event: FocusEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); setOpen(false); trigger.current?.focus(); }
     };
-    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", key); };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outsideFocus);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outsideFocus);
+      document.removeEventListener("keydown", key);
+    };
   }, [open]);
-  return <div className="schedule-week-picker" ref={root} onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
-  }}>
+  return <div className="schedule-week-picker" ref={root}>
     <button type="button" className="schedule-week-trigger" aria-label="Выбрать неделю" aria-haspopup="dialog" aria-expanded={open} aria-controls={id} ref={trigger}
       onClick={() => { if (!open) setMonth(selected.slice(0, 7)); setOpen(value => !value); }}>
       <CalendarDays aria-hidden="true" />

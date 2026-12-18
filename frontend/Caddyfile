@@ -1,4 +1,10 @@
-{$SITE_ADDRESS:https://localhost} {
+{
+    servers {
+        trusted_proxies static {$TRUSTED_PROXY_IP}
+    }
+}
+
+{$SITE_ADDRESS} {
     header {
         X-Content-Type-Options nosniff
         Referrer-Policy no-referrer

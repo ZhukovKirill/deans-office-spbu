@@ -43,7 +43,8 @@ services:
     build: ./frontend
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-https://localhost}
-    ports: ["80:80", "443:443", "443:443/udp"]
+      TRUSTED_PROXY_IP: ${TRUSTED_PROXY_IP:?}
+    ports: ["127.0.0.1:18080:80"]
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -51,8 +52,13 @@ services:
     networks:
       default:
         ipv4_address: ${PROXY_ADDRESS:-172.29.238.10}
+      public_proxy:
+        aliases: [dean-web]
     restart: unless-stopped
 networks:
+  public_proxy:
+    external: true
+    name: vpsmaxmarginru_default
   default:
     ipam:
       config:
