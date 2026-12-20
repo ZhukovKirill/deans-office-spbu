@@ -233,6 +233,48 @@ public sealed class AcademicPerformanceTests
     }
 
     [Fact]
+    public async Task JournalPlanIsCourseScopedAndMarksEarnFixedShareOfAllLessons()
+    {
+        await using var env = await TestApp.Create();
+        using var teacher = await env.Login("staff@demo.invalid", env.StaffPassword);
+        using var otherTeacher = await env.Login("teacher2@demo.invalid", env.StaffPassword);
+        using var student = await env.Login("student1@demo.invalid", env.Password1);
+        var studentId = (await student.GetFromJsonAsync<ProfileResponse>("/api/identity/me"))!.Id;
+        var ownPath = $"{StaffUrl}/courses/{CourseId}";
+        var otherCourse = WorkplaceDemo.FixtureId("course/0/1/2026-autumn");
+        var otherPath = $"{StaffUrl}/courses/{otherCourse}/points-plan";
+        var otherPlan = (await otherTeacher.GetFromJsonAsync<CoursePointPlanDto>(otherPath))!;
+        var original = (await teacher.GetFromJsonAsync<CoursePointPlanDto>(ownPath + "/points-plan"))!;
+        await Csrf(teacher);
+        var plan = new SavePointPlanRequest(original.Version, [
+            new(null, "Посещение", "attendance", 20, true),
+            new(null, "Работа на уроке", "activity", 10),
+            new(null, "Контрольная", "assessment", 70, false, new DateOnly(2026, 12, 12))]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacher.PutAsJsonAsync(otherPath, plan)).StatusCode);
+        var savedPlan = await teacher.PutAsJsonAsync(ownPath + "/points-plan", plan);
+        Assert.True(savedPlan.StatusCode == HttpStatusCode.OK, await savedPlan.Content.ReadAsStringAsync());
+        var unchanged = (await otherTeacher.GetFromJsonAsync<CoursePointPlanDto>(otherPath))!;
+        Assert.Equal(otherPlan.Version, unchanged.Version);
+        Assert.Equal(otherPlan.Components.OrderBy(x => x.Id), unchanged.Components.OrderBy(x => x.Id));
+
+        var journal = (await teacher.GetFromJsonAsync<JournalResponse>(ownPath + "/journal"))!;
+        var editable = journal.Lessons.Where(x => x.CanEdit).ToArray();
+        var imports = editable.Select((lesson, index) => {
+            var row = lesson.Rows.Single(x => x.StudentId == studentId);
+            return new JournalImportLesson(lesson.LessonId, lesson.Version,
+                [new(row.StudentId, row.Grade, index == 0 ? AttendanceMark.Present : AttendanceMark.Absent, null, index == 0 ? ActivityMark.Plus : ActivityMark.Minus)]);
+        }).ToArray();
+        Assert.NotEmpty(imports);
+        Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(ownPath + "/journal/import", new JournalImportRequest(imports))).StatusCode);
+        var points = (await student.GetFromJsonAsync<StudentPointsDto>($"/api/academic-performance/student/courses/{CourseId}/points"))!;
+        var count = journal.Lessons.Count(x => !x.IsCancelled);
+        Assert.Equal(Math.Round(20m / count, 2), points.Components.Single(x => x.Kind == "attendance").Points);
+        Assert.Equal(Math.Round(10m / count, 2), points.Components.Single(x => x.Kind == "activity").Points);
+        var savedJournal = (await teacher.GetFromJsonAsync<JournalResponse>(ownPath + "/journal"))!;
+        Assert.Equal(ActivityMark.Plus, savedJournal.Lessons.Single(x => x.LessonId == editable[0].LessonId).Rows.Single(x => x.StudentId == studentId).Activity);
+    }
+
+    [Fact]
     public async Task StaffCannotCrossGroupOrUniversityAndRevocationTakesEffectImmediately()
     {
         await using var env = await TestApp.Create();

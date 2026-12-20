@@ -70,6 +70,10 @@ export async function saveJournal(lessonId: string, body: components["schemas"][
   const { error, response } = await client.PUT("/api/academic-performance/staff/lessons/{lessonId}/journal", { params: { path: { lessonId } }, body, headers: await csrf() });
   await check(response, error);
 }
+export async function importJournal(courseId: string, body: components["schemas"]["JournalImportRequest"]) {
+  const { error, response } = await client.PUT("/api/academic-performance/staff/courses/{courseId}/journal/import", { params: { path: { courseId } }, body, headers: await csrf() });
+  await check(response, error);
+}
 export async function loadHistory(studentId: string, courseId: string, signal: AbortSignal) {
   const { data, error, response } = await client.GET("/api/academic-performance/staff/students/{studentId}/courses/{courseId}/history", { params: { path: { studentId, courseId } }, signal });
   await check(response, error); return data!;

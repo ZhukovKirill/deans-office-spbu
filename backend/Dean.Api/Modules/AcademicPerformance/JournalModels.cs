@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Dean.Api.Modules.AcademicPerformance;
 [JsonConverter(typeof(JsonStringEnumConverter<AttendanceMark>))]
 public enum AttendanceMark { [JsonStringEnumMemberName("unmarked")] Unmarked, [JsonStringEnumMemberName("present")] Present, [JsonStringEnumMemberName("absent")] Absent }
+[JsonConverter(typeof(JsonStringEnumConverter<ActivityMark>))]
+public enum ActivityMark { [JsonStringEnumMemberName("unmarked")] Unmarked, [JsonStringEnumMemberName("plus")] Plus, [JsonStringEnumMemberName("minus")] Minus }
 public sealed class LessonJournal
 {
  public Guid Id {get;set;}
@@ -22,6 +24,7 @@ public sealed class LessonJournalEntry
  public string StudentId {get;set;} = "";
  public int? Grade {get;set;}
  public AttendanceMark Attendance {get;set;}
+ public ActivityMark Activity {get;set;}
  public string? CorrectionReason {get;set;}
 }
 public sealed class LessonJournalConfiguration : IEntityTypeConfiguration<LessonJournal>
@@ -38,18 +41,20 @@ public sealed class LessonJournalEntryConfiguration : IEntityTypeConfiguration<L
  b.HasKey(x=>x.Id); b.Property(x=>x.StudentId).HasMaxLength(450);
  b.Property(x=>x.CorrectionReason).HasMaxLength(1000);
  b.HasIndex(x=>new{x.JournalId,x.StudentId}).IsUnique();
- b.ToTable(t=> { t.HasCheckConstraint("CK_Journal_Grade", "\"Grade\" IS NULL OR \"Grade\" BETWEEN 2 AND 5"); t.HasCheckConstraint("CK_Journal_Attendance", "\"Attendance\" IN (0,1,2)"); });
+ b.ToTable(t=> { t.HasCheckConstraint("CK_Journal_Grade", "\"Grade\" IS NULL OR \"Grade\" BETWEEN 2 AND 5"); t.HasCheckConstraint("CK_Journal_Attendance", "\"Attendance\" IN (0,1,2)"); t.HasCheckConstraint("CK_Journal_Activity", "\"Activity\" IN (0,1,2)"); });
  }
 }
-public sealed record JournalRowInput(string StudentId,int? Grade,AttendanceMark Attendance,string? Reason = null);
+public sealed record JournalRowInput(string StudentId,int? Grade,AttendanceMark Attendance,string? Reason = null,ActivityMark? Activity = null);
 public sealed record SaveJournalRequest(long Version,JournalRowInput[] Rows);
-public sealed record JournalRowDto(string StudentId,string FullName,int? Grade,AttendanceMark Attendance,string? CorrectionReason);
+public sealed record JournalImportLesson(Guid LessonId,long Version,JournalRowInput[] Rows);
+public sealed record JournalImportRequest(JournalImportLesson[] Lessons);
+public sealed record JournalRowDto(string StudentId,string FullName,int? Grade,AttendanceMark Attendance,string? CorrectionReason,ActivityMark Activity = ActivityMark.Unmarked);
 public sealed record JournalLessonDto(Guid LessonId,DateTimeOffset StartsAt,string Subject,bool IsCancelled,bool CanEdit,string? ReadOnlyReason,long Version,JournalRowDto[] Rows);
 public sealed record JournalResponse(Guid CourseId,string CourseName,Guid GroupId,string SemesterId,JournalLessonDto[] Lessons);
 public sealed record JournalCourseDto(Guid CourseId,string CourseName,Guid GroupId,string GroupName,string SemesterId);
 public static class JournalRules {
  public static void Validate(JournalRowInput[] rows) {
- if(rows.Length>500 || rows.Select(x=>x.StudentId).Distinct().Count()!=rows.Length || rows.Any(x=>string.IsNullOrWhiteSpace(x.StudentId)|| x.Grade is <2 or >5 || !Enum.IsDefined(x.Attendance) || x.Reason?.Length>1000))
+ if(rows is null || rows.Length>500 || rows.Select(x=>x.StudentId).Distinct().Count()!=rows.Length || rows.Any(x=>string.IsNullOrWhiteSpace(x.StudentId)|| x.Grade is <2 or >5 || !Enum.IsDefined(x.Attendance) || (x.Activity.HasValue && !Enum.IsDefined(x.Activity.Value)) || x.Reason?.Length>1000))
  throw new InputValidationException(new Dictionary<string,string[]> { ["rows"]=["Проверьте студентов, оценки от 2 до 5 и посещаемость."] });
  }
 }

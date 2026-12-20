@@ -229,6 +229,9 @@ namespace Dean.Api.Migrations
                     b.Property<Guid>("CourseId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
                     b.Property<bool>("IsAttendance")
                         .HasColumnType("boolean");
 
@@ -364,6 +367,9 @@ namespace Dean.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Activity")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Attendance")
                         .HasColumnType("integer");
 
@@ -389,6 +395,8 @@ namespace Dean.Api.Migrations
 
                     b.ToTable("LessonJournalEntry", t =>
                         {
+                            t.HasCheckConstraint("CK_Journal_Activity", "\"Activity\" IN (0,1,2)");
+
                             t.HasCheckConstraint("CK_Journal_Attendance", "\"Attendance\" IN (0,1,2)");
 
                             t.HasCheckConstraint("CK_Journal_Grade", "\"Grade\" IS NULL OR \"Grade\" BETWEEN 2 AND 5");

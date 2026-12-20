@@ -6,6 +6,7 @@ import { Skeleton } from "../../components/ui/primitives";
 import { EmptyState } from "../../shared/states";
 import { formatDate } from "./model";
 import { SemesterField } from "./SemesterField";
+import { PointScale } from "./PointScale";
 import "./performance.css";
 
 export function AcademicSummary() {
@@ -58,79 +59,19 @@ export function AcademicSummary() {
               {summary.total === 0 ? (
                 <p>Дисциплин пока нет.</p>
               ) : (
-                <div className="performance-summary-body">
-                  {summary.average !== null && (
-                    <svg
-                      className="performance-average-ring"
-                      viewBox="0 0 88 88"
-                      role="img"
-                      aria-label={
-                        "Средний балл " +
-                        new Intl.NumberFormat("ru-RU", {
-                          maximumFractionDigits: 2,
-                        }).format(summary.average) +
-                        " из 5"
-                      }
-                    >
-                      <circle
-                        cx="44"
-                        cy="44"
-                        r="38"
-                        className="performance-ring-track"
-                      />
-                      <circle
-                        cx="44"
-                        cy="44"
-                        r="38"
-                        className="performance-ring-value"
-                        strokeDasharray={`${(summary.average / 5) * 239} 239`}
-                        transform="rotate(-90 44 44)"
-                      />
-                      <text
-                        x="44"
-                        y="42"
-                        textAnchor="middle"
-                        className="performance-ring-number"
-                      >
-                        {new Intl.NumberFormat("ru-RU", {
-                          maximumFractionDigits: 1,
-                        }).format(summary.average)}
-                      </text>
-                      <text
-                        x="44"
-                        y="59"
-                        textAnchor="middle"
-                        className="performance-ring-label"
-                      >
-                        из 5,0
-                      </text>
-                    </svg>
-                  )}
-                  <dl className="performance-summary-values">
-                    <div>
-                      <dt>Сдано дисциплин</dt>
-                      <dd>
-                        {summary.passed} из {summary.total}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Зачёты</dt>
-                      <dd>{summary.credits}</dd>
-                    </div>
-                    <div>
-                      <dt>Средний балл</dt>
-                      <dd>
-                        {summary.average === null
-                          ? "Оценок пока нет"
-                          : new Intl.NumberFormat("ru-RU", {
-                              maximumFractionDigits: 2,
-                            }).format(summary.average)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Задолженности</dt>
-                      <dd>{summary.debts}</dd>
-                    </div>
+                <div className="performance-home-courses">
+                  {result.data?.disciplines.slice(0, 2).map(d => (
+                    <Link className="performance-home-course" key={d.id} to={"/student/academic-performance?" + new URLSearchParams({ semester: semesterId, discipline: d.id })}>
+                      <strong>{d.name}</strong>
+                      <PointScale courseId={d.id} />
+                    </Link>
+                  ))}
+                  <p className="muted performance-scale-caption">Шкала F–A ориентировочная</p>
+                  <dl className="performance-summary-values performance-home-stats">
+                    <div><dt>Сдано дисциплин</dt><dd>{summary.passed} из {summary.total}</dd></div>
+                    <div><dt>Зачёты</dt><dd>{summary.credits}</dd></div>
+                    <div><dt>Средний балл</dt><dd>{summary.average === null ? "Оценок пока нет" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(summary.average)}</dd></div>
+                    <div><dt>Задолженности</dt><dd>{summary.debts}</dd></div>
                   </dl>
                 </div>
               )}
@@ -165,7 +106,7 @@ export function AcademicSummary() {
                   encodeURIComponent(semesterId)
                 }
               >
-                Открыть успеваемость
+                Смотреть все предметы
               </Link>
             </>
           )}

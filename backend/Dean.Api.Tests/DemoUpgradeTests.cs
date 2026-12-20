@@ -62,8 +62,7 @@ public sealed class DemoUpgradeTests
                 foreach (var email in new[] { "staff@demo.invalid", "teacher2@demo.invalid", "teacher3@demo.invalid" })
                 {
                     var account = (await DemoAccountLookup.Find(users, email))!;
-                    if (local && email is ("student1@demo.invalid" or "staff@demo.invalid"))
-                        Assert.Equal(email == "student1@demo.invalid" ? "student@spbu.ru" : "teacher@spbu.ru", account.Email);
+                    Assert.Equal(email, account.Email);
                     Assert.True(await users.IsInRoleAsync(account, "Staff"));
                     Assert.True(await users.IsInRoleAsync(account, "Teacher"));
                 }

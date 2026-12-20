@@ -1084,6 +1084,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/academic-performance/staff/courses/{courseId}/journal/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    courseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JournalImportRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/academic-performance/semesters": {
         parameters: {
             query?: never;
@@ -1642,6 +1702,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @default unmarked
+         * @enum {unknown}
+         */
+        ActivityMark: "unmarked" | "plus" | "minus";
         /** @enum {unknown} */
         AssessmentKind: "exam" | "credit";
         /** @enum {unknown} */
@@ -1778,6 +1843,16 @@ export interface components {
             groupName: string;
             semesterId: string;
         };
+        JournalImportLesson: {
+            /** Format: uuid */
+            lessonId: string;
+            /** Format: int64 */
+            version: number | string;
+            rows: components["schemas"]["JournalRowInput"][];
+        };
+        JournalImportRequest: {
+            lessons: components["schemas"]["JournalImportLesson"][];
+        };
         JournalLessonDto: {
             /** Format: uuid */
             lessonId: string;
@@ -1807,6 +1882,7 @@ export interface components {
             grade: null | number | string;
             attendance: components["schemas"]["AttendanceMark"];
             correctionReason: null | string;
+            activity?: components["schemas"]["ActivityMark"];
         };
         JournalRowInput: {
             studentId: string;
@@ -1814,6 +1890,7 @@ export interface components {
             grade: null | number | string;
             attendance: components["schemas"]["AttendanceMark"];
             reason?: null | string;
+            activity?: null | components["schemas"]["ActivityMark"];
         };
         LoginRequest: {
             email: string;
@@ -1889,6 +1966,8 @@ export interface components {
             /** Format: double */
             maximum: number | string;
             isAttendance: boolean;
+            /** Format: date */
+            date?: null | string;
         };
         PointComponentInput: {
             /** Format: uuid */
@@ -1899,6 +1978,8 @@ export interface components {
             maximum: number | string;
             /** @default false */
             isAttendance: boolean;
+            /** Format: date */
+            date?: null | string;
         };
         PreviousDto: {
             /** Format: date-time */

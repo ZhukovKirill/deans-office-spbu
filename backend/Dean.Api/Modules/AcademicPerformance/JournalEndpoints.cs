@@ -20,6 +20,8 @@ public static class JournalEndpoints
             .RequireAuthorization().Produces<JournalResponse>();
         endpoints.MapPut("/api/academic-performance/staff/lessons/{lessonId:guid}/journal", Save)
             .RequireAuthorization().Produces(204).Produces(400).Produces(403).Produces(409);
+        endpoints.MapPut("/api/academic-performance/staff/courses/{courseId:guid}/journal/import", Import)
+            .RequireAuthorization().Produces(204).Produces(400).Produces(403).Produces(409);
     }
 
     private static async Task<IResult> ListCourses(
@@ -91,7 +93,7 @@ public static class JournalEndpoints
                     {
                         var entry = journal?.Entries.SingleOrDefault(x => x.StudentId == student.Id);
                         return new JournalRowDto(student.Id, student.Name, entry?.Grade,
-                            entry?.Attendance ?? AttendanceMark.Unmarked, entry?.CorrectionReason);
+                            entry?.Attendance ?? AttendanceMark.Unmarked, entry?.CorrectionReason, entry?.Activity ?? ActivityMark.Unmarked);
                     }).ToArray());
             }).ToArray()));
     }
@@ -102,12 +104,45 @@ public static class JournalEndpoints
         IAcademicGradeNotifications gradeNotifications, TimeProvider clock, AuditWriter audit,
         HttpContext ctx, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var result = await SaveLesson(lessonId, input, current, guard, db, schedule, directory, gradeNotifications, clock, audit, ctx, ct);
+        if (result is IStatusCodeHttpResult { StatusCode: 204 }) await transaction.CommitAsync(ct);
+        return result;
+    }
+
+    private static async Task<IResult> Import(Guid courseId, JournalImportRequest input, ICurrentActor current, AccessGuard guard,
+        AppDbContext db, IScheduleJournalLessons schedule, IStudentDirectory directory,
+        IAcademicGradeNotifications gradeNotifications, TimeProvider clock, AuditWriter audit, HttpContext ctx, CancellationToken ct)
+    {
+        var actor = (await current.Get(ct))!;
+        var course = await db.Set<AcademicCourse>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == courseId && x.UniversityId == actor.UniversityId && !x.IsArchived, ct);
+        if (course is null) return KernelHttp.Problem(ctx, 404, "course_not_found");
+        if (!actor.Roles.Contains("Teacher") || !await Assigned(db, actor.UniversityId, actor.UserId, courseId, ct)) return Results.Forbid();
+        await guard.Require(Permissions.JournalWrite, actor.UniversityId, course.GroupId, ct);
+        if (input.Lessons is null || input.Lessons.Length > 500 || input.Lessons.Select(x => x.LessonId).Distinct().Count() != input.Lessons.Length)
+            return KernelHttp.Problem(ctx, 400, "invalid_journal_import");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var lesson in input.Lessons.OrderBy(x => x.LessonId))
+        {
+            var result = await SaveLesson(lesson.LessonId, new(lesson.Version, lesson.Rows), current, guard, db, schedule, directory, gradeNotifications, clock, audit, ctx, ct, courseId);
+            if (result is not IStatusCodeHttpResult { StatusCode: 204 }) return result;
+        }
+        await transaction.CommitAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> SaveLesson(
+        Guid lessonId, SaveJournalRequest input, ICurrentActor current, AccessGuard guard,
+        AppDbContext db, IScheduleJournalLessons schedule, IStudentDirectory directory,
+        IAcademicGradeNotifications gradeNotifications, TimeProvider clock, AuditWriter audit,
+        HttpContext ctx, CancellationToken ct, Guid? expectedCourseId = null)
+    {
         var actor = (await current.Get(ct))!;
         if (!actor.Roles.Contains("Teacher")) return Results.Forbid();
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var lesson = await schedule.GetForUpdate(actor.UniversityId, lessonId, ct);
         if (lesson is null) return KernelHttp.Problem(ctx, 404, "lesson_not_found");
+        if (expectedCourseId.HasValue && lesson.CourseId != expectedCourseId) return KernelHttp.Problem(ctx, 400, "lesson_course_mismatch");
         await guard.Require(Permissions.JournalWrite, actor.UniversityId, lesson.GroupId, ct);
 
         var course = await db.Set<AcademicCourse>().SingleOrDefaultAsync(x => x.UniversityId == actor.UniversityId
@@ -128,7 +163,8 @@ public static class JournalEndpoints
         {
             var entry = journal?.Entries.SingleOrDefault(x => x.StudentId == row.StudentId);
             return (Input: row, Entry: entry, PreviousGrade: entry?.Grade,
-                PreviousAttendance: entry?.Attendance ?? AttendanceMark.Unmarked);
+                PreviousAttendance: entry?.Attendance ?? AttendanceMark.Unmarked,
+                PreviousActivity: entry?.Activity ?? ActivityMark.Unmarked);
         }).ToArray();
 
         foreach (var row in previousRows)
@@ -141,7 +177,7 @@ public static class JournalEndpoints
         }
 
         var changedRows = previousRows.Where(x => x.PreviousGrade != x.Input.Grade
-            || x.PreviousAttendance != x.Input.Attendance).ToArray();
+            || x.PreviousAttendance != x.Input.Attendance || (x.Input.Activity.HasValue && x.PreviousActivity != x.Input.Activity.Value)).ToArray();
         if (changedRows.Length == 0) return Results.NoContent();
         if (input.Version != (journal?.Version ?? 0)) return KernelHttp.Problem(ctx, 409, "journal_conflict");
 
@@ -158,10 +194,12 @@ public static class JournalEndpoints
             {
                 entry = new() { Id = Guid.NewGuid(), JournalId = journal.Id, StudentId = changed.Input.StudentId };
                 journal.Entries.Add(entry);
+                db.Add(entry);
             }
 
             entry.Grade = changed.Input.Grade;
             entry.Attendance = changed.Input.Attendance;
+            if (changed.Input.Activity.HasValue) entry.Activity = changed.Input.Activity.Value;
             if (changed.PreviousGrade is not null && changed.Input.Grade != changed.PreviousGrade)
                 entry.CorrectionReason = changed.Input.Reason!.Trim();
             else if (changed.PreviousGrade is null && changed.Input.Grade is not null)
@@ -181,7 +219,6 @@ public static class JournalEndpoints
         try
         {
             await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
         {

@@ -9,12 +9,14 @@ import { formatDay, dateKey, formatTime } from "../schedule/model";
 import { loadStaffContext } from "../identity/staffContext";
 import { useRemote, RequestFailure } from "./remote";
 import { formatSemesterLabel } from "./model";
-import { loadJournal, saveJournal } from "./api";
+import { loadJournal, saveJournal, loadPointPlan, importJournal, type PointPlan } from "./api";
+import { activityText, exportJournal, readJournal, weightLabel } from "./journalWorkbook";
 
 type JournalLesson = components["schemas"]["JournalLessonDto"];
 type JournalRow = components["schemas"]["JournalRowDto"];
 type JournalCourse = components["schemas"]["JournalCourseDto"];
 type Attendance = components["schemas"]["AttendanceMark"];
+type Activity = components["schemas"]["ActivityMark"];
 
 export function Journal() {
   const [query, setQuery] = useSearchParams();
@@ -29,6 +31,8 @@ export function Journal() {
     groupName: groups.find(g => g.id === teacherCourse.groupId)?.name ?? "Группа",
   } : undefined;
   const journal = useRemote(selectedCourse ? courseId : "", lessonLoad);
+  const planLoad = useCallback((signal: AbortSignal) => loadPointPlan(courseId, signal), [courseId]);
+  const plan = useRemote(selectedCourse ? courseId : "", planLoad);
   const lessons = journal.data?.lessons ?? [];
   const courseChoices: JournalCourse[] = assignments.map(x => ({
       courseId: x.courseId,
@@ -58,15 +62,17 @@ export function Journal() {
         : <>
           {!lessons.length
             ? <p>Занятий по этой дисциплине пока нет.</p>
-            : <JournalMatrix lessons={lessons} courseId={courseId} courseName={selectedCourse.courseName} key={courseId} reload={journal.retry} />}
+            : <JournalMatrix lessons={lessons} courseId={courseId} courseName={selectedCourse.courseName} plan={plan.data} planError={!!plan.error} key={courseId} reload={journal.retry} />}
         </>)}
   </div>;
 }
 
-function JournalMatrix({ lessons, courseId, courseName, reload }: {
+function JournalMatrix({ lessons, courseId, courseName, plan, planError, reload }: {
   lessons: JournalLesson[];
   courseId: string;
   courseName: string;
+  plan?: PointPlan;
+  planError: boolean;
   reload: () => void;
 }) {
   const [currentLessons, setCurrentLessons] = useState(lessons);
@@ -75,10 +81,12 @@ function JournalMatrix({ lessons, courseId, courseName, reload }: {
   const [notice, setNotice] = useState("");
   const [correction, setCorrection] = useState<{ lesson: JournalLesson; row: JournalRow; grade: string; reason: string } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const ordered = [...currentLessons].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const students = ordered[0]?.rows ?? [];
   const session = useSession().session;
   const canTeach = !!session?.roles.includes("Teacher");
+  const lessonCount = ordered.filter(x => !x.isCancelled).length;
 
   useEffect(() => setCurrentLessons(lessons), [lessons]);
   useEffect(() => {
@@ -88,7 +96,7 @@ function JournalMatrix({ lessons, courseId, courseName, reload }: {
     else if (!correction && element.open) element.close();
   }, [correction]);
 
-  async function saveCell(lesson: JournalLesson, row: JournalRow, grade: number | null, attendance: Attendance, reason?: string) {
+  async function saveCell(lesson: JournalLesson, row: JournalRow, grade: number | null, attendance: Attendance, reason?: string, activity?: Activity) {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -96,7 +104,7 @@ function JournalMatrix({ lessons, courseId, courseName, reload }: {
     try {
       await saveJournal(lesson.lessonId, {
         version: Number(lesson.version),
-        rows: [{ studentId: row.studentId, grade, attendance, ...(reason === undefined ? {} : { reason }) }],
+        rows: [{ studentId: row.studentId, grade, attendance, ...(reason === undefined ? {} : { reason }), ...(activity === undefined ? {} : { activity }) }],
       });
       setCurrentLessons(previous => previous.map(item => item.lessonId !== lesson.lessonId ? item : {
         ...item,
@@ -105,12 +113,13 @@ function JournalMatrix({ lessons, courseId, courseName, reload }: {
           ...entry,
           grade,
           attendance,
+          ...(activity === undefined ? {} : { activity }),
           ...(reason === undefined ? {} : { correctionReason: reason.trim() }),
         }),
       }));
       setNotice(grade !== row.grade
         ? row.grade !== null ? "Оценка исправлена. Студент получит уведомление." : "Оценка выставлена. Студент получит уведомление."
-        : "Посещаемость сохранена.");
+        : activity === undefined ? "Посещаемость сохранена." : "Работа на уроке сохранена.");
       setCorrection(null);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
@@ -129,10 +138,48 @@ function JournalMatrix({ lessons, courseId, courseName, reload }: {
 
   const attendanceLabel = (attendance: Attendance) => attendance === "present" ? "Был" : attendance === "absent" ? "Не был" : "—";
 
+  async function download() {
+    if (!plan || busy) return;
+    setBusy(true); setError("");
+    try { await exportJournal(courseId, courseName, ordered, plan); }
+    catch { setError("Не удалось сформировать Excel. Попробуйте ещё раз."); }
+    finally { setBusy(false); }
+  }
+
+  async function upload(file: File) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updates = await readJournal(file, courseId, ordered);
+      if (!updates.length) { setNotice("В форме нет новых отметок."); return; }
+      await importJournal(courseId, { lessons: updates });
+      setNotice("Отметки из Excel сохранены.");
+      reload();
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.status === 409 ? "Журнал изменился. Скачайте актуальную форму и повторите импорт." : "Не удалось импортировать отметки. Проверьте права и форму." : cause instanceof Error ? cause.message : "Не удалось прочитать Excel.");
+    } finally { setBusy(false); }
+  }
+
   return <>
     <section className="academic-panel journal-matrix-panel" aria-label="Оценки по занятиям">
       <h2>Оценки и посещаемость</h2>
       <p className="muted">Чтобы исправить оценку, нажмите на неё и укажите причину изменения.</p>
+      {canTeach && <div className="journal-file-actions">
+        <Button type="button" variant="outline" disabled={busy || !plan} onClick={() => void download()}>Скачать форму Excel</Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>Загрузить заполненную форму</Button>
+        <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={event => {
+          const file = event.target.files?.[0]; event.target.value = "";
+          if (file) void upload(file);
+        }} />
+      </div>}
+      {plan ? <>
+        <div className="journal-weight-notes">
+          <p><strong>Посещение.</strong> {weightLabel(plan, "attendance", lessonCount)}</p>
+          <p><strong>Работа на уроке.</strong> {weightLabel(plan, "activity", lessonCount)}</p>
+        </div>
+        {plan.components.some(x => x.kind === "assessment") && <div className="journal-assessments"><h3>Контрольные и другие работы</h3>
+          {plan.components.filter(x => x.kind === "assessment").map(x => <p key={x.id}>{x.name} · {x.date ? new Date(x.date + "T00:00:00Z").toLocaleDateString("ru-RU", { timeZone: "UTC" }) : "Дата не назначена"} · <strong>{x.maximum} баллов</strong></p>)}
+        </div>}
+      </> : <p className="muted">{planError ? "Не удалось загрузить правила оценивания." : "Загружаем правила оценивания…"}</p>}
       {error && !correction && <p role="alert">{error}</p>}
       {notice && <p className="performance-save-success" role="status">{notice}</p>}
       <div className="journal-matrix-scroll" tabIndex={0} aria-label="Таблица оценок; прокручивается по горизонтали">
@@ -169,6 +216,11 @@ function JournalMatrix({ lessons, courseId, courseName, reload }: {
                         <option value="unmarked">Не указано</option><option value="present">Был</option><option value="absent">Не был</option>
                       </select>
                       : <span className="journal-attendance-value">{attendanceLabel(row.attendance)}</span>}
+                    {canTeach && canEdit
+                      ? <select aria-label={`Работа на уроке ${row.fullName}, ${day}`} value={row.activity ?? "unmarked"} onChange={event => void saveCell(lesson, row, grade, row.attendance, undefined, event.target.value as Activity)}>
+                        <option value="unmarked">Работа: —</option><option value="plus">+</option><option value="minus">−</option>
+                      </select>
+                      : <span className="journal-attendance-value">Работа: {activityText(row.activity) || "—"}</span>}
                   </div>
                 </td>;
               })}

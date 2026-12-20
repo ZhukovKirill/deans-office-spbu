@@ -67,6 +67,7 @@ public sealed class CoursePointComponent
     public string Kind { get; set; } = "assessment";
     public decimal Maximum { get; set; }
     public bool IsAttendance { get; set; }
+    public DateOnly? Date { get; set; }
 }
 
 public sealed class StudentPointScore
@@ -110,9 +111,9 @@ public sealed record NextExamDto(Guid CourseId, string Name, DateOnly Date);
 public sealed record PerformanceSummary(int Total, int Passed, int Debts, decimal? Average, int Credits, NextExamDto? NextExam);
 public sealed record PerformanceResponse(string SemesterId, DisciplineDto[] Disciplines, PerformanceSummary Summary);
 public sealed record SaveResultRequest(FinalKind Kind, int? Value, long Version = 0, string? Reason = null);
-public sealed record PointComponentInput(Guid? Id, string Name, string Kind, decimal Maximum, bool IsAttendance = false);
+public sealed record PointComponentInput(Guid? Id, string Name, string Kind, decimal Maximum, bool IsAttendance = false, DateOnly? Date = null);
 public sealed record SavePointPlanRequest(long Version, PointComponentInput[] Components);
 public sealed record CoursePointPlanDto(Guid CourseId, long Version, PointComponentDto[] Components);
-public sealed record PointComponentDto(Guid Id, string Name, string Kind, decimal Maximum, bool IsAttendance);
+public sealed record PointComponentDto(Guid Id, string Name, string Kind, decimal Maximum, bool IsAttendance, DateOnly? Date = null);
 public sealed record SavePointScoreRequest(decimal? Points, long Version);
 public sealed record StudentPointScoreDto(Guid ComponentId, decimal? Points, long Version);

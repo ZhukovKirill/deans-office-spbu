@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { loadStudentPoints, type StudentPoints } from "./api";
+import { PointScale } from "./PointScale";
 import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/ui/primitives";
 import {
@@ -15,16 +14,6 @@ export function Result({ discipline: d }: { discipline: Discipline }) {
       {d.final === null ? "Итог ещё не выставлен" : `${d.assessment === "exam" ? "Экзамен" : "Зачёт"}: ${finalLabel(d.final)}`}{d.status === "debt" && " · Задолженность"}
     </StatusBadge>
   );
-}
-function AccumulatedPoints({ courseId }: { courseId: string }) {
-  const [points, setPoints] = useState<StudentPoints>();
-  useEffect(() => {
-    const controller = new AbortController();
-    setPoints(undefined);
-    loadStudentPoints(courseId, controller.signal).then(value => { if (!controller.signal.aborted) setPoints(value); }).catch(() => {});
-    return () => controller.abort();
-  }, [courseId]);
-  return points?.components.length ? <small className="academic-course-points">Набрано {points.earned} из {points.maximum} баллов</small> : null;
 }
 export function ResultsTable({
   disciplines,
@@ -52,9 +41,10 @@ export function ResultsTable({
             to={href(d.id)}
             aria-label={"Открыть дисциплину: " + d.name}
           >
-            <span role="cell"><strong>{d.name}</strong><AccumulatedPoints key={d.id} courseId={d.id} /></span>
+            <span role="cell"><strong>{d.name}</strong><PointScale key={d.id} courseId={d.id} /></span>
             <span role="cell" className="academic-assessment">
               {d.assessment === "exam" ? "Экзамен" : "Зачёт"}
+              {(d.assessmentDate || d.examDate) && <small className="academic-assessment-date">{formatDate((d.assessmentDate || d.examDate)!)}</small>}
             </span>
             <span role="cell">
               <Result discipline={d} />
@@ -117,6 +107,7 @@ export function Overview({
       <div className="academic-overview-grid">
         <section className="academic-panel">
           <h2>Дисциплины</h2>
+          <p className="muted performance-scale-caption">Шкала F–A ориентировочная. Итог выставляет преподаватель.</p>
           <ResultsTable disciplines={disciplines} href={href} />
         </section>
         <section className="academic-panel academic-session">
@@ -173,6 +164,7 @@ export function AllResults({
   return (
     <>
       <section className="academic-panel academic-results">
+        <p className="muted performance-scale-caption">Шкала F–A ориентировочная. Итог выставляет преподаватель.</p>
         <ResultsTable disciplines={shown} href={href} />
         {!shown.length && (
           <p className="muted">Нет результатов с таким статусом.</p>

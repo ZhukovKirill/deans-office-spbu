@@ -1,4 +1,5 @@
 import { test, expect } from "./test";
+import ExcelJS from "exceljs";
 test("server catalog opens permitted groups and teachers",async({page},testInfo)=>{
   await page.route("**/api/identity/session",r=>r.fulfill({json:{userId:"teacher",universityId:"demo",displayName:"Тестовый преподаватель",roles:["Staff","Teacher"],permissions:[{permission:"schedule.write",groupId:"group"},{permission:"grades.read",groupId:"group"}],areas:["staff"]}}));
   await page.route("**/api/schedule/catalog",r=>r.fulfill({json:{groups:[{id:"group",name:"ИВТ-401"}],teachers:[{id:"teacher",name:"Тестовый преподаватель"}]}}));
@@ -62,6 +63,29 @@ test("journal matrix lets teachers set grades and correct them with a reason", a
   expect(savedBody).toMatchObject({ version: 2, rows: [{ studentId: "graded", grade: 5, reason: "Исправлена ошибка переноса", attendance: "present" }] });
   await expect(page.getByRole("button", { name: /Исправить оценку Уже оценён, 10\.11: 5/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Исправить оценку Уже оценён, 11\.11/ })).toHaveCount(0);
+});
+test("journal Excel template round trips attendance and work marks", async ({ page }, testInfo) => {
+  await page.route("**/api/identity/session", r => r.fulfill({ json: { userId: "teacher", universityId: "demo", displayName: "Преподаватель", roles: ["Staff", "Teacher"], permissions: [{ permission: "journal.write", groupId: "group" }, { permission: "grades.read", groupId: "group" }], areas: ["staff"] } }));
+  await page.route("**/api/identity/staff-context", r => r.fulfill({ json: { roles: ["Teacher"], groups: [{ id: "group", name: "ЦД-101", actions: ["journal.write"] }], assignments: [{ id: "assignment", courseId: "course", groupId: "group", semesterId: "2026-autumn", courseName: "Базы данных" }] } }));
+  await page.route("**/api/identity/csrf", r => r.fulfill({ json: { token: "test" } }));
+  await page.route("**/api/academic-performance/staff/courses/course/points-plan", r => r.fulfill({ json: { courseId: "course", version: 1, components: [{ id: "a", name: "Контрольная", kind: "assessment", maximum: 100, isAttendance: false, date: "2026-12-10" }] } }));
+  await page.route("**/api/academic-performance/staff/courses/course/journal", r => r.fulfill({ json: { courseId: "course", courseName: "Базы данных", groupId: "group", semesterId: "2026-autumn", lessons: [{ lessonId: "lesson", startsAt: "2026-11-10T09:00:00Z", subject: "Практика", isCancelled: false, canEdit: true, readOnlyReason: null, version: 3, rows: [{ studentId: "student", fullName: "Тестовый Студент", grade: 4, attendance: "unmarked", correctionReason: null, activity: "unmarked" }] }] } }));
+  let imported: unknown;
+  await page.route("**/api/academic-performance/staff/courses/course/journal/import", r => { imported = r.request().postDataJSON(); return r.fulfill({ status: 204 }); });
+  await page.goto("/staff/academic-performance?view=journal&course=course");
+  await expect(page.getByText("Не влияет на оценку", { exact: false })).toHaveCount(2);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Скачать форму Excel" }).click()]);
+  const path = testInfo.outputPath("journal.xlsx");
+  await download.saveAs(path);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(path);
+  const journal = workbook.getWorksheet("Журнал")!;
+  expect(workbook.getWorksheet("Работы и правила")!.getCell("B5").value).toBe("2026-12-10");
+  journal.getCell("C3").value = "Был";
+  journal.getCell("D3").value = "+";
+  await workbook.xlsx.writeFile(path);
+  await page.locator('input[type="file"]').setInputFiles(path);
+  await expect.poll(() => imported).toEqual({ lessons: [{ lessonId: "lesson", version: 3, rows: [{ studentId: "student", grade: 4, attendance: "present", activity: "plus" }] }] });
 });
 test("assigned teacher explicitly enables final correction with mandatory reason", async ({page}, testInfo) => {
   await page.route("**/api/identity/session",r=>r.fulfill({json:{userId:"teacher",universityId:"demo",displayName:"Тестовый преподаватель",roles:["Staff","Teacher"],permissions:[{permission:"grades.read",groupId:"group"},{permission:"grades.write",groupId:"group"}],areas:["staff"]}}));

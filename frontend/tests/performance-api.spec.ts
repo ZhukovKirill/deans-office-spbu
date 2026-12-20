@@ -130,7 +130,7 @@ test("live PostgreSQL: employee saves, two students stay separate, home and sect
     expect(after.summary.average).toBeCloseTo(grades.reduce((a, b) => a + b, 0) / grades.length, 2);
     await expectHome(first, after.summary);
     await first
-      .getByRole("link", { name: "Открыть успеваемость", exact: true })
+      .getByRole("link", { name: "Смотреть все предметы", exact: true })
       .click();
     await expect(first.locator(".academic-results-summary")).toHaveText(
       `Сдано дисциплин: ${after.summary.passed} · Средняя итоговая оценка (2–5): ${formatNumber(after.summary.average!)}`,
@@ -162,7 +162,7 @@ test("live PostgreSQL: employee saves, two students stay separate, home and sect
         .filter({ hasText: "Зачёты" }),
     ).toHaveText("Зачёты1");
     await first
-      .getByRole("link", { name: "Открыть успеваемость", exact: true })
+      .getByRole("link", { name: "Смотреть все предметы", exact: true })
       .click();
     await expect(first.getByLabel("Семестр", { exact: true })).toHaveValue(
       "2026-spring",

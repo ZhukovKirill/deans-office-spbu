@@ -994,6 +994,28 @@
 .points-editor-row select { width:100%; min-width:0; min-height:44px; border:1px solid var(--color-control-border); border-radius:10px; padding:8px; }
 
 .academic-course-points { display:block; margin-top:6px; color:var(--color-text-muted); font-weight:400; }
+.performance-home-courses { display:grid; gap:10px; margin:0; }
+.home-grid .performance-home-course { display:grid; gap:4px; margin:0; color:var(--color-text); text-decoration:none; padding:12px; border:1px solid var(--color-border); border-radius:12px; }
+.performance-home-course:hover { border-color:var(--color-primary); }
+.performance-home-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 12px; font-size:12px; margin:0; }
+.performance-home-stats div { flex-direction:column; align-items:flex-start; gap:2px; }
+.point-scale { margin-top:7px; width:100%; min-width:0; }
+.point-scale-value { font-size:12px; color:var(--color-text-muted); font-variant-numeric:tabular-nums; }
+.point-scale-value strong { font-size:16px; color:var(--color-text); }
+.point-scale-bands { display:flex; gap:3px; margin-top:6px; text-align:center; }
+.point-scale-band { min-width:13px; }
+.point-scale-segment { height:10px; background:var(--color-primary-soft); border-radius:3px; overflow:hidden; border:1px solid var(--color-border); }
+.point-scale-segment span { display:block; height:100%; background:var(--color-primary); }
+.point-scale-band small { display:block; font-size:10px; font-weight:600; color:var(--color-text-muted); margin-top:3px; }
+.point-scale-empty,.academic-assessment-date { display:block; margin-top:5px; font-size:12px; color:var(--color-text-muted); font-weight:400; }
+.performance-scale-caption { font-size:12px; margin:0 0 12px; }
+.journal-file-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.journal-weight-notes { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:13px; }
+.journal-weight-notes p { margin:0; }
+.journal-assessments { display:grid; gap:8px; }
+.journal-assessments p { margin:0; }
+.journal-matrix th:not(:first-child), .journal-matrix td { width:156px; min-width:156px; max-width:156px; }
+.journal-matrix-cell select { padding-right:20px; }
 
 .academic-score-progress { appearance:none; border:0; border-radius:8px; overflow:hidden; }
 .academic-score-progress::-webkit-progress-bar { background:var(--color-border); }

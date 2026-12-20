@@ -12,7 +12,7 @@ public static class PointEndpoints
 {
     public static void Map(IEndpointRouteBuilder api)
     {
-        api.MapGet("/api/academic-performance/staff/courses/{courseId:guid}/points-plan", ReadPlan).RequireAuthorization(Permissions.GradesWrite).Produces<CoursePointPlanDto>().Produces(404);
+        api.MapGet("/api/academic-performance/staff/courses/{courseId:guid}/points-plan", ReadPlan).RequireAuthorization().Produces<CoursePointPlanDto>().Produces(404);
         api.MapGet("/api/academic-performance/staff/students/{studentId}/courses/{courseId:guid}/points", ReadScores).RequireAuthorization(Permissions.GradesWrite).Produces<StudentPointScoreDto[]>().Produces(404);
         api.MapPut("/api/academic-performance/staff/courses/{courseId:guid}/points-plan", SavePlan).RequireAuthorization(Permissions.GradesWrite).Produces<CoursePointPlanDto>().Produces(409);
         api.MapPut("/api/academic-performance/staff/students/{studentId}/courses/{courseId:guid}/points/{componentId:guid}", SaveScore).RequireAuthorization(Permissions.GradesWrite).Produces(204).Produces(409);
@@ -24,8 +24,9 @@ public static class PointEndpoints
         var actor = (await current.Get(ct))!;
         var course = await db.Set<AcademicCourse>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == courseId && x.UniversityId == actor.UniversityId, ct);
         if (course is null) return KernelHttp.Problem(ctx, 404, "course_not_found");
-        await guard.Require(Permissions.GradesWrite, actor.UniversityId, course.GroupId, ct);
         if (!actor.Roles.Contains("Teacher") || !await JournalEndpoints.Assigned(db, actor.UniversityId, actor.UserId, courseId, ct)) return Results.Forbid();
+        var permission = actor.Can(Permissions.JournalWrite, actor.UniversityId, course.GroupId) ? Permissions.JournalWrite : Permissions.GradesWrite;
+        await guard.Require(permission, actor.UniversityId, course.GroupId, ct);
         var plan = await db.Set<CoursePointPlan>().AsNoTracking().Include(x => x.Components).SingleOrDefaultAsync(x => x.CourseId == courseId && x.UniversityId == actor.UniversityId, ct);
         return Results.Ok(plan is null ? new CoursePointPlanDto(courseId, 0, []) : ToDto(plan));
     }
@@ -53,25 +54,37 @@ public static class PointEndpoints
         ValidatePlan(input.Components);
         var plan = await db.Set<CoursePointPlan>().Include(x => x.Components).SingleOrDefaultAsync(x => x.CourseId == courseId && x.UniversityId == actor.UniversityId, ct);
         if ((plan?.Version ?? 0) != input.Version) return KernelHttp.Problem(ctx, 409, "points_plan_conflict");
+        if (input.Components.Any(x => x.Id.HasValue && (plan is null || !plan.Components.Any(c => c.Id == x.Id))))
+            return KernelHttp.Problem(ctx, 400, "component_not_found");
         var scoresExist = await db.Set<StudentPointScore>().AnyAsync(x => x.CourseId == courseId && x.UniversityId == actor.UniversityId, ct);
         if (scoresExist && plan is not null)
         {
             var old = plan.Components.ToDictionary(x => x.Id);
-            if (input.Components.Any(x => x.Id is null || !old.ContainsKey(x.Id.Value) || old[x.Id.Value].Maximum != x.Maximum || old[x.Id.Value].IsAttendance != x.IsAttendance)
+            if (input.Components.Any(x => x.Id is null || !old.ContainsKey(x.Id.Value) || old[x.Id.Value].Maximum != x.Maximum || old[x.Id.Value].Kind != x.Kind)
                 || old.Keys.Except(input.Components.Where(x => x.Id.HasValue).Select(x => x.Id!.Value)).Any())
                 return KernelHttp.Problem(ctx, 409, "points_plan_locked");
         }
         if (plan is not null && !scoresExist)
         {
             var retained = input.Components.Where(x => x.Id.HasValue).Select(x => x.Id!.Value).ToHashSet();
-            db.RemoveRange(plan.Components.Where(x => !retained.Contains(x.Id)));
+            foreach (var removed in plan.Components.Where(x => !retained.Contains(x.Id)).ToArray())
+            {
+                plan.Components.Remove(removed);
+                db.Remove(removed);
+            }
         }
         if (plan is null) { plan = new() { CourseId = courseId, UniversityId = actor.UniversityId }; db.Add(plan); }
         foreach (var item in input.Components)
         {
             var component = item.Id is { } id ? plan.Components.SingleOrDefault(x => x.Id == id) : null;
-            if (component is null) { component = new() { Id = Guid.NewGuid(), CourseId = courseId, UniversityId = actor.UniversityId }; plan.Components.Add(component); }
+            if (component is null)
+            {
+                component = new() { Id = Guid.NewGuid(), CourseId = courseId, UniversityId = actor.UniversityId };
+                plan.Components.Add(component);
+                db.Add(component);
+            }
             component.Name = item.Name.Trim(); component.Kind = item.Kind; component.Maximum = item.Maximum; component.IsAttendance = item.IsAttendance;
+            component.Date = item.Kind == "assessment" ? item.Date : null;
         }
         plan.Version++;
         await audit.Record("academic_performance.points_plan_saved", courseId.ToString(), ct);
@@ -89,7 +102,7 @@ public static class PointEndpoints
         if (!actor.Roles.Contains("Teacher") || !await JournalEndpoints.Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct)) return Results.Forbid();
         var student = await directory.Student(actor.UniversityId, studentId, ct);
         if (student is null || student.GroupId != course.GroupId) return KernelHttp.Problem(ctx, 404, "student_not_found");
-        var component = await db.Set<CoursePointComponent>().SingleOrDefaultAsync(x => x.Id == componentId && x.CourseId == courseId && x.UniversityId == actor.UniversityId && !x.IsAttendance, ct);
+        var component = await db.Set<CoursePointComponent>().SingleOrDefaultAsync(x => x.Id == componentId && x.CourseId == courseId && x.UniversityId == actor.UniversityId && !x.IsAttendance && x.Kind != "activity", ct);
         if (component is null) return KernelHttp.Problem(ctx, 404, "component_not_found");
         if (input.Points is < 0 || input.Points > component.Maximum) throw new InputValidationException(new Dictionary<string, string[]> { ["points"] = ["Баллы должны быть в пределах максимума компонента."] });
         var score = await db.Set<StudentPointScore>().SingleOrDefaultAsync(x => x.StudentId == student.Id && x.ComponentId == componentId && x.UniversityId == actor.UniversityId, ct);
@@ -115,20 +128,22 @@ public static class PointEndpoints
         var scores = await db.Set<StudentPointScore>().AsNoTracking().Where(x => x.UniversityId == actor.UniversityId && x.StudentId == student.Id && ids.Contains(x.ComponentId)).ToDictionaryAsync(x => x.ComponentId, ct);
         var components = new List<StudentPointComponentDto>();
         var missingAttendance = false;
+        var lessons = (await schedule.List(actor.UniversityId, courseId, ct))
+            .Where(x => x.GroupId == course.GroupId && x.SemesterId == course.SemesterId && !x.IsCancelled).ToArray();
+        var past = lessons.Where(x => x.StartsAt <= clock.GetUtcNow()).Select(x => x.LessonId).ToArray();
+        var entries = await db.Set<LessonJournal>().AsNoTracking()
+            .Where(x => x.UniversityId == actor.UniversityId && x.CourseId == courseId && past.Contains(x.Id))
+            .SelectMany(x => x.Entries.Where(e => e.StudentId == student.Id)).ToArrayAsync(ct);
         foreach (var component in plan.Components)
         {
             decimal? points = null; var incomplete = false;
-            if (component.IsAttendance)
+            if (component.IsAttendance || component.Kind == "activity")
             {
-                var now = clock.GetUtcNow();
-                var lessons = await schedule.List(actor.UniversityId, courseId, ct);
-                var past = lessons.Where(x => x.GroupId == course.GroupId && x.SemesterId == course.SemesterId && !x.IsCancelled && x.StartsAt < now).Select(x => x.LessonId).ToArray();
-                var marks = await db.Set<LessonJournal>().AsNoTracking().Include(x => x.Entries).Where(x => x.UniversityId == actor.UniversityId && x.CourseId == courseId && past.Contains(x.Id)).ToArrayAsync(ct);
-                var attendance = marks.SelectMany(x => x.Entries).Where(x => x.StudentId == student.Id).Select(x => x.Attendance).ToArray();
-                var marked = attendance.Where(x => x != AttendanceMark.Unmarked).ToArray();
-                incomplete = attendance.Length < past.Length || marked.Length < past.Length;
-                missingAttendance |= incomplete;
-                if (marked.Length > 0) points = Math.Round(component.Maximum * marked.Count(x => x == AttendanceMark.Present) / marked.Length, 1);
+                var marked = entries.Count(x => component.IsAttendance ? x.Attendance != AttendanceMark.Unmarked : x.Activity != ActivityMark.Unmarked);
+                var positive = entries.Count(x => component.IsAttendance ? x.Attendance == AttendanceMark.Present : x.Activity == ActivityMark.Plus);
+                incomplete = marked < past.Length;
+                if (component.IsAttendance) missingAttendance |= incomplete;
+                if (marked > 0 && lessons.Length > 0) points = Math.Round(component.Maximum * positive / lessons.Length, 2);
             }
             else if (scores.TryGetValue(component.Id, out var score)) points = score.Points;
             components.Add(new(component.Id, component.Name, component.Kind, component.Maximum, points, incomplete));
@@ -139,11 +154,11 @@ public static class PointEndpoints
 
     private static void ValidatePlan(PointComponentInput[] components)
     {
-        if (components is null || components.Length is < 1 or > 30 || components.Where(x => x.Id.HasValue).Select(x => x.Id).Distinct().Count() != components.Count(x => x.Id.HasValue) || components.Sum(x => x.Maximum) != 100m || components.Count(x => x.IsAttendance) > 1 ||
-            components.Any(x => string.IsNullOrWhiteSpace(x.Name) || x.Name.Length > 160 || x.Maximum <= 0 || !new[] { "assessment", "attendance", "final" }.Contains(x.Kind) || (x.IsAttendance != (x.Kind == "attendance"))))
+        if (components is null || components.Length is < 1 or > 30 || components.Where(x => x.Id.HasValue).Select(x => x.Id).Distinct().Count() != components.Count(x => x.Id.HasValue) || components.Sum(x => x.Maximum) != 100m || components.Count(x => x.IsAttendance) > 1 || components.Count(x => x.Kind == "activity") > 1 ||
+            components.Any(x => string.IsNullOrWhiteSpace(x.Name) || x.Name.Length > 160 || x.Maximum <= 0 || decimal.Round(x.Maximum, 2) != x.Maximum || !new[] { "assessment", "attendance", "activity", "final" }.Contains(x.Kind) || (x.IsAttendance != (x.Kind == "attendance"))))
             throw new InputValidationException(new Dictionary<string, string[]> { ["components"] = ["План должен содержать компоненты с суммой ровно 100 баллов и корректным видом работ."] });
     }
-    private static CoursePointPlanDto ToDto(CoursePointPlan plan) => new(plan.CourseId, plan.Version, plan.Components.Select(x => new PointComponentDto(x.Id, x.Name, x.Kind, x.Maximum, x.IsAttendance)).ToArray());
+    private static CoursePointPlanDto ToDto(CoursePointPlan plan) => new(plan.CourseId, plan.Version, plan.Components.Select(x => new PointComponentDto(x.Id, x.Name, x.Kind, x.Maximum, x.IsAttendance, x.Date)).ToArray());
 }
 
 public sealed record StudentPointComponentDto(Guid Id, string Name, string Kind, decimal Maximum, decimal? Points, bool Incomplete);
