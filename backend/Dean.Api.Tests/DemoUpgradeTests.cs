@@ -62,8 +62,6 @@ public sealed class DemoUpgradeTests
                 foreach (var email in new[] { "staff@demo.invalid", "teacher2@demo.invalid", "teacher3@demo.invalid" })
                 {
                     var account = (await DemoAccountLookup.Find(users, email))!;
-                    if (local && email is ("student1@demo.invalid" or "staff@demo.invalid"))
-                        Assert.Equal(email == "student1@demo.invalid" ? "student@spbu.ru" : "teacher@spbu.ru", account.Email);
                     Assert.True(await users.IsInRoleAsync(account, "Staff"));
                     Assert.True(await users.IsInRoleAsync(account, "Teacher"));
                 }
@@ -101,7 +99,9 @@ public sealed class DemoUpgradeTests
                     ("staff@demo.invalid", passwords[2], "short2"),
                     ("teacher2@demo.invalid", passwords[2], "short2") })
                 {
-                    var account = (await users.FindByEmailAsync(email))!;
+                    var account = (await DemoAccountLookup.Find(users, email))!;
+                    if (local && email is ("student1@demo.invalid" or "staff@demo.invalid"))
+                        Assert.Equal(email == "student1@demo.invalid" ? "student@spbu.ru" : "teacher@spbu.ru", account.Email);
                     var expectedLogin = email switch {
                         "student1@demo.invalid" when local => "student",
                         "staff@demo.invalid" when local => "teacher",

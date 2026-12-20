@@ -7,19 +7,22 @@ import { TeacherNext } from "./TeacherNext";
 import { Button } from "../../components/ui/button";
 import { formatSemesterLabel } from "../academic-performance/model";
 import { PageHeader } from "../../components/ui/primitives";
+import { pointAssignments } from "../academic-performance/PointsEditor";
 export function StaffHome() {
   const { session } = useSession();
   const context = useRemote(session?.userId ?? "", loadStaffContext);
   const canFillJournal = !!context.data?.roles.includes("Teacher")
     && context.data.assignments.length > 0
     && !!session?.permissions.some(p => p.permission === "journal.write");
+  const canEditPoints = pointAssignments(context.data).length > 0;
   return <div className="performance-staff">
     <PageHeader title={`Здравствуйте, ${session?.displayName ?? ""}`} description="Кабинет преподавателя" />
     {context.error ? <RequestFailure error={context.error} retry={context.retry} title="Не удалось загрузить рабочее место" /> : !context.data ? <p role="status">Загружаем назначения…</p> : <>
       {context.data.roles.includes("Teacher") && <TeacherNext />}
-      {canFillJournal && <section className="academic-panel"><h2>Задачи</h2><div className="staff-links">
-        <Button asChild><Link to="/staff/academic-performance?view=journal">Открыть журнал занятий</Link></Button>
-        <Button asChild variant="outline"><Link to="/staff/academic-performance?view=finals">Итоговые оценки</Link></Button>
+      {(canFillJournal || canEditPoints) && <section className="academic-panel"><h2>Задачи</h2><div className="staff-links">
+        {canFillJournal && <Button asChild><Link to="/staff/academic-performance?view=journal">Открыть журнал занятий</Link></Button>}
+        {canFillJournal && <Button asChild variant="outline"><Link to="/staff/academic-performance?view=finals">Итоговые оценки</Link></Button>}
+        {canEditPoints && <Button asChild variant="outline"><Link to="/staff/academic-performance?view=points">Баллы</Link></Button>}
       </div></section>}
       <section className="academic-panel"><h2>Мои группы и дисциплины</h2>
         {!context.data.groups.length && <p className="muted">Группы пока не назначены. Обратитесь к администратору университета.</p>}

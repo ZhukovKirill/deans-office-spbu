@@ -860,6 +860,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/academic-performance/staff/students/{studentId}/courses/{courseId}/points-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                    courseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffPointProgressDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/academic-performance/staff/students/{studentId}/courses/{courseId}/points/{componentId}": {
         parameters: {
             query?: never;
@@ -882,6 +927,53 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": components["schemas"]["SavePointScoreRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/academic-performance/staff/students/{studentId}/courses/{courseId}/final-attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                    courseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveFinalAttendanceRequest"];
                 };
             };
             responses: {
@@ -1656,6 +1748,10 @@ export interface components {
             /** Format: int64 */
             version: number | string;
             components: components["schemas"]["PointComponentDto"][];
+            requiresFinalAttendance: boolean;
+            structureLocked: boolean;
+            assessment: components["schemas"]["AssessmentKind"];
+            scale: components["schemas"]["PointGradeBand"][];
         };
         CreateRequest: {
             /** Format: uuid */
@@ -1900,6 +1996,14 @@ export interface components {
             /** @default false */
             isAttendance: boolean;
         };
+        PointGradeBand: {
+            /** Format: double */
+            minimum: number | string;
+            ects: string;
+            /** Format: int32 */
+            grade: number | string;
+            creditPassed: boolean;
+        };
         PreviousDto: {
             /** Format: date-time */
             startsAt: string;
@@ -1964,6 +2068,13 @@ export interface components {
         RequestStatus: "submitted" | "in_review" | "ready" | "rejected" | "completed";
         /** @enum {unknown} */
         ResultStatus: "pending" | "passed" | "debt";
+        SaveFinalAttendanceRequest: {
+            present: null | boolean;
+            /** Format: int64 */
+            version: number | string;
+            /** Format: int64 */
+            planVersion: number | string;
+        };
         SaveJournalRequest: {
             /** Format: int64 */
             version: number | string;
@@ -1973,12 +2084,15 @@ export interface components {
             /** Format: int64 */
             version: number | string;
             components: components["schemas"]["PointComponentInput"][];
+            requiresFinalAttendance?: null | boolean;
         };
         SavePointScoreRequest: {
             /** Format: double */
             points: null | number | string;
             /** Format: int64 */
             version: number | string;
+            /** Format: int64 */
+            planVersion?: null | number | string;
         };
         SaveResultRequest: {
             kind: components["schemas"]["FinalKind"];
@@ -2049,6 +2163,12 @@ export interface components {
             name: string;
             actions: components["schemas"]["PermissionCode"][];
         };
+        StaffPointProgressDto: {
+            progress: components["schemas"]["StudentPointsDto"];
+            scores: components["schemas"]["StudentPointScoreDto"][];
+            /** Format: int64 */
+            finalAttendanceVersion: number | string;
+        };
         StudentPointComponentDto: {
             /** Format: uuid */
             id: string;
@@ -2079,6 +2199,10 @@ export interface components {
             /** Format: double */
             maximum: number | string;
             attendanceIncomplete: boolean;
+            requiresFinalAttendance: boolean;
+            finalAttendance: null | boolean;
+            standing: null | components["schemas"]["PointGradeBand"];
+            scale: components["schemas"]["PointGradeBand"][];
         };
         TeacherContextDto: {
             teacherId: string;

@@ -981,17 +981,57 @@
 .academic-points li strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .academic-points small { color: var(--color-warning); }
 @media (max-width: 600px) { .academic-points li { flex-direction: column; gap: 4px; } }
-.points-editor-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, .5fr); align-items: end; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
-.points-editor-row label { display: grid; gap: 6px; }
-.points-editor-row input { min-height: 44px; width: 100%; border: 1px solid var(--color-control-border); border-radius: 10px; padding: 8px 12px; }
-@media (max-width: 600px) { .points-editor-row { grid-template-columns: 1fr; } }
+.points-workspace, .points-form, .points-form fieldset, .point-marks, .point-mark-controls {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.points-form fieldset, .point-mark-controls { margin: 0; padding: 0; border: 0; }
+.points-form > button, .points-form fieldset > button { justify-self: start; }
+.points-panel > h2 { margin-top: 0; }
+.points-notice:empty { display: none; }
+.points-notice { margin: 0; color: var(--color-text-muted); }
+.points-editor-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) minmax(8rem, 1fr) minmax(5rem, .5fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.points-editor-row > *, .point-entry-form > * { min-width: 0; }
+.points-editor-row .field, .point-entry-form .field { margin: 0; }
+.points-editor-row select, .point-entry-form select { min-height: var(--height-control-large); }
+.points-checkbox { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.points-checkbox input { width: 1.125rem; height: 1.125rem; accent-color: var(--color-primary); }
+.point-entry-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.point-standing:empty { display: none; }
+.point-standing { display: grid; gap: 6px; }
+.point-standing p { margin: 0; }
+.point-score-list { list-style: none; padding: 0; margin: 0; }
+.point-score-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+.point-score-list strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.point-breakdown { margin-top: 20px; }
+.point-breakdown h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.point-breakdown h3 span { color: var(--color-text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.point-breakdown ul { margin-top: 4px; }
+.point-scale { width: 100%; border-collapse: collapse; margin-block: 8px; font-size: .9rem; }
+.point-scale caption { text-align: left; font-weight: 600; padding-block: 8px; }
+.point-scale th, .point-scale td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+@media (max-width: 950px) {
+  .points-editor-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .points-editor-row > :first-child { grid-column: 1 / -1; }
+  .points-editor-row > button { justify-self: start; }
+}
+@media (max-width: 580px) {
+  .points-editor-row { grid-template-columns: minmax(0, 1fr); }
+}
 
 .academic-score-progress { width:100%; height:12px; accent-color:var(--color-primary); margin:16px 0; }
 .academic-scoring-rules { margin-top:20px; border-top:1px solid var(--color-border); padding-top:16px; }
 .academic-scoring-rules summary { cursor:pointer; font-weight:600; padding:8px 0; }
 .academic-scoring-rules p { margin:12px 0; }
 .academic-points-heading { flex-wrap:wrap; }
-.points-editor-row select { width:100%; min-width:0; min-height:44px; border:1px solid var(--color-control-border); border-radius:10px; padding:8px; }
 
 .academic-course-points { display:block; margin-top:6px; color:var(--color-text-muted); font-weight:400; }
 

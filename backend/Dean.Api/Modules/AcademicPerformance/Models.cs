@@ -55,6 +55,7 @@ public sealed class CoursePointPlan
     public Guid CourseId { get; set; }
     public Guid UniversityId { get; set; }
     public long Version { get; set; }
+    public bool RequiresFinalAttendance { get; set; }
     public List<CoursePointComponent> Components { get; set; } = [];
 }
 
@@ -67,6 +68,7 @@ public sealed class CoursePointComponent
     public string Kind { get; set; } = "assessment";
     public decimal Maximum { get; set; }
     public bool IsAttendance { get; set; }
+    public int Position { get; set; }
 }
 
 public sealed class StudentPointScore
@@ -80,6 +82,16 @@ public sealed class StudentPointScore
     public decimal? Points { get; set; }
     public long Version { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public sealed class CourseFinalAttendance
+{
+    public Guid UniversityId { get; set; }
+    public Guid GroupId { get; set; }
+    public Guid CourseId { get; set; }
+    public string StudentId { get; set; } = "";
+    public bool? Present { get; set; }
+    public long Version { get; set; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AssessmentKind>))]
@@ -111,8 +123,10 @@ public sealed record PerformanceSummary(int Total, int Passed, int Debts, decima
 public sealed record PerformanceResponse(string SemesterId, DisciplineDto[] Disciplines, PerformanceSummary Summary);
 public sealed record SaveResultRequest(FinalKind Kind, int? Value, long Version = 0, string? Reason = null);
 public sealed record PointComponentInput(Guid? Id, string Name, string Kind, decimal Maximum, bool IsAttendance = false);
-public sealed record SavePointPlanRequest(long Version, PointComponentInput[] Components);
-public sealed record CoursePointPlanDto(Guid CourseId, long Version, PointComponentDto[] Components);
+public sealed record SavePointPlanRequest(long Version, PointComponentInput[] Components, bool? RequiresFinalAttendance = null);
+public sealed record CoursePointPlanDto(Guid CourseId, long Version, PointComponentDto[] Components,
+    bool RequiresFinalAttendance, bool StructureLocked, AssessmentKind Assessment, PointGradeBand[] Scale);
 public sealed record PointComponentDto(Guid Id, string Name, string Kind, decimal Maximum, bool IsAttendance);
-public sealed record SavePointScoreRequest(decimal? Points, long Version);
+public sealed record SavePointScoreRequest(decimal? Points, long Version, long? PlanVersion = null);
 public sealed record StudentPointScoreDto(Guid ComponentId, decimal? Points, long Version);
+public sealed record SaveFinalAttendanceRequest(bool? Present, long Version, long PlanVersion);

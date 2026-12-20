@@ -233,6 +233,61 @@ public sealed class AcademicPerformanceTests
     }
 
     [Fact]
+    public async Task RequiredFinalAttendanceIsIndependentOfExamPointsAndGatesPassingResult()
+    {
+        await using var env = await TestApp.Create();
+        using var teacher = await env.Login("staff@demo.invalid", env.StaffPassword);
+        using var otherTeacher = await env.Login("teacher2@demo.invalid", env.StaffPassword);
+        using var student = await env.Login("student1@demo.invalid", env.Password1);
+        using var otherStudent = await env.Login("student2@demo.invalid", env.Password2);
+        var profile = (await student.GetFromJsonAsync<ProfileResponse>("/api/identity/me"))!;
+        var planUrl = StaffUrl + $"/courses/{CourseId}/points-plan";
+        var marksUrl = StaffUrl + $"/students/{profile.Id}/courses/{CourseId}";
+        var studentUrl = $"/api/academic-performance/student/courses/{CourseId}/points";
+        var initial = (await teacher.GetFromJsonAsync<CoursePointPlanDto>(planUrl))!;
+        var settings = new SavePointPlanRequest(initial.Version, [
+            new(null, "Семестровая работа", "assessment", 70), new(null, "Экзамен", "final", 30)
+        ], true);
+        await Csrf(teacher);
+        await Csrf(otherTeacher);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherTeacher.PutAsJsonAsync(planUrl, settings)).StatusCode);
+        var publish = await teacher.PutAsJsonAsync(planUrl, settings);
+        Assert.True(publish.IsSuccessStatusCode, await publish.Content.ReadAsStringAsync());
+        var plan = (await publish.Content.ReadFromJsonAsync<CoursePointPlanDto>())!;
+        Assert.True(plan.RequiresFinalAttendance);
+        Assert.Equal(["Семестровая работа", "Экзамен"], plan.Components.Select(component => component.Name));
+        var courseWork = plan.Components[0];
+        var points = await teacher.PutAsJsonAsync(marksUrl + $"/points/{courseWork.Id}", new SavePointScoreRequest(70, 0, plan.Version));
+        Assert.Equal(HttpStatusCode.NoContent, points.StatusCode);
+
+        var preview = (await student.GetFromJsonAsync<StudentPointsDto>(studentUrl))!;
+        Assert.Equal(70m, preview.Earned);
+        Assert.Equal("C", preview.Standing?.Ects);
+        Assert.Equal(4, preview.Standing?.Grade);
+        Assert.Null(preview.FinalAttendance);
+        Assert.Null(preview.Components[1].Points);
+        Assert.True((await teacher.GetFromJsonAsync<CoursePointPlanDto>(planUrl))!.StructureLocked);
+
+        var result = new SaveResultRequest(FinalKind.Grade, 4);
+        var blocked = await teacher.PutAsJsonAsync(marksUrl + "/result", result);
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        Assert.Contains("final_attendance_required", await blocked.Content.ReadAsStringAsync());
+
+        var absence = await teacher.PutAsJsonAsync(marksUrl + "/final-attendance", new SaveFinalAttendanceRequest(false, 0, plan.Version));
+        Assert.Equal(HttpStatusCode.NoContent, absence.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await teacher.PutAsJsonAsync(marksUrl + "/result", result)).StatusCode);
+        var present = await teacher.PutAsJsonAsync(marksUrl + "/final-attendance", new SaveFinalAttendanceRequest(true, 1, plan.Version));
+        Assert.Equal(HttpStatusCode.NoContent, present.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(marksUrl + "/result", result)).StatusCode);
+        var after = (await student.GetFromJsonAsync<StudentPointsDto>(studentUrl))!;
+        Assert.True(after.FinalAttendance);
+        Assert.Equal(70m, after.Earned);
+        var other = (await otherStudent.GetFromJsonAsync<StudentPointsDto>(studentUrl))!;
+        Assert.Null(other.FinalAttendance);
+        Assert.Equal(0m, other.Earned);
+    }
+
+    [Fact]
     public async Task StaffCannotCrossGroupOrUniversityAndRevocationTakesEffectImmediately()
     {
         await using var env = await TestApp.Create();

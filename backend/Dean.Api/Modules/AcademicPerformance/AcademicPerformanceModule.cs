@@ -121,10 +121,18 @@ public sealed class AcademicPerformanceModule : IAppModule
         if (course.GroupId != student.GroupId) return KernelHttp.Problem(ctx, 400, "course_group_mismatch");
         if (!actor.Roles.Contains("Teacher") || !await JournalEndpoints.Assigned(db, actor.UniversityId, actor.UserId, course.Id, ct)) return Results.Forbid();
         Validate(input, course.Assessment);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await PointEndpoints.LockCourse(db, course, ct);
         var result = await db.Set<AcademicResult>().SingleOrDefaultAsync(x => x.UniversityId == actor.UniversityId && x.StudentId == student.Id && x.CourseId == course.Id, ct);
         if (result?.SourceId is not null) return KernelHttp.Problem(ctx, 409, "imported_result_read_only");
         if (result is not null && result.Kind == input.Kind && result.Value == input.Value) return Results.NoContent();
         if (input.Version != (result?.Version ?? 0)) return KernelHttp.Problem(ctx, 409, "result_conflict");
+        var passing = input.Kind == FinalKind.Credit || (input.Kind == FinalKind.Grade && input.Value >= 3);
+        if (passing && await db.Set<CoursePointPlan>().AnyAsync(x => x.CourseId == course.Id && x.UniversityId == course.UniversityId
+                && x.RequiresFinalAttendance, ct)
+            && !await db.Set<CourseFinalAttendance>().AnyAsync(x => x.CourseId == course.Id && x.UniversityId == course.UniversityId
+                && x.GroupId == course.GroupId && x.StudentId == student.Id && x.Present == true, ct))
+            return KernelHttp.Problem(ctx, 409, "final_attendance_required");
         if (result is not null && result.Kind != FinalKind.Pending)
         {
             if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 1000) throw new InputValidationException(new Dictionary<string,string[]> { ["reason"] = ["Укажите причину исправления (до 1000 символов)."] });
@@ -144,6 +152,7 @@ public sealed class AcademicPerformanceModule : IAppModule
         catch (DbUpdateConcurrencyException) { return KernelHttp.Problem(ctx, 409, "result_conflict"); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         { return KernelHttp.Problem(ctx, 409, "result_conflict"); }
+        await tx.CommitAsync(ct);
         return Results.NoContent();
     }
 

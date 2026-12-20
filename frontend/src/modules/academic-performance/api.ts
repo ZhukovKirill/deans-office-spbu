@@ -14,6 +14,8 @@ export type JournalCourse = components["schemas"]["JournalCourseDto"];
 export type ResultInput = components["schemas"]["SaveResultRequest"];
 export type StudentPoints = components["schemas"]["StudentPointsDto"];
 export type PointPlan = components["schemas"]["CoursePointPlanDto"];
+export type PointPlanInput = components["schemas"]["SavePointPlanRequest"];
+export type StaffPointProgress = components["schemas"]["StaffPointProgressDto"];
 type Performance = components["schemas"]["PerformanceResponse"];
 
 function grade(input: number | string | null | undefined): Grade {
@@ -104,9 +106,13 @@ export async function loadPointPlan(courseId: string, signal: AbortSignal): Prom
   const { data, error, response } = await client.GET("/api/academic-performance/staff/courses/{courseId}/points-plan", { params: { path: { courseId } }, signal });
   await check(response, error); return data!;
 }
-export async function loadStaffPointScores(studentId: string, courseId: string, signal: AbortSignal) {
-  const { data, error, response } = await client.GET("/api/academic-performance/staff/students/{studentId}/courses/{courseId}/points", { params: { path: { studentId, courseId } }, signal });
+export async function loadStaffPointProgress(studentId: string, courseId: string, signal: AbortSignal) {
+  const { data, error, response } = await client.GET("/api/academic-performance/staff/students/{studentId}/courses/{courseId}/points-progress", { params: { path: { studentId, courseId } }, signal });
   await check(response, error); return data!;
+}
+export async function saveFinalAttendance(studentId: string, courseId: string, body: components["schemas"]["SaveFinalAttendanceRequest"]) {
+  const { error, response } = await client.PUT("/api/academic-performance/staff/students/{studentId}/courses/{courseId}/final-attendance", { params: { path: { studentId, courseId } }, body, headers: await csrf() });
+  await check(response, error);
 }
 export async function savePointPlan(courseId: string, body: components["schemas"]["SavePointPlanRequest"]) {
   const { data, error, response } = await client.PUT("/api/academic-performance/staff/courses/{courseId}/points-plan", { params: { path: { courseId } }, body, headers: await csrf() });

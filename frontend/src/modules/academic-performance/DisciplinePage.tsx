@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ApiError } from "../../shared/api";
 import { loadStudentPoints, type StudentPoints } from "./api";
 import { InlineError } from "../../shared/states";
+import { formatPoints, PointScaleTable, PointStanding } from "./PointRules";
 export function DisciplinePage({ discipline: d }: { discipline: Discipline }) {
   const [points, setPoints] = useState<StudentPoints>();
   const [pointsError, setPointsError] = useState<unknown>();
@@ -19,17 +20,18 @@ export function DisciplinePage({ discipline: d }: { discipline: Discipline }) {
   return (
     <>
       <section className="academic-panel academic-points" aria-labelledby="points-title">
-        <div className="academic-points-heading"><h2 id="points-title">Накопленные баллы</h2>{!!points?.components.length && <strong>Набрано {points.earned} из {points.maximum}</strong>}</div>
+        <div className="academic-points-heading"><h2 id="points-title">Накопленные баллы</h2>{!!points?.components.length && <strong>Набрано {formatPoints(points.earned)} из {formatPoints(points.maximum)}</strong>}</div>
         {pointsError ? <InlineError message={pointsError instanceof ApiError && pointsError.status === 403 ? "Нет доступа к балльному плану. Обратитесь к администратору." : "Не удалось загрузить балльный план. Проверьте соединение и повторите попытку."} traceId={pointsError instanceof ApiError ? pointsError.traceId : undefined} onRetry={pointsError instanceof ApiError && pointsError.status === 403 ? undefined : () => setPointsAttempt(value => value + 1)} /> : pointsMissing ? <p className="muted">Балльный план для этой дисциплины пока недоступен.</p> : !points ? <p className="muted" role="status">Загружаем баллы…</p> : points.components.length === 0 ? <p className="muted">Балльный план ещё не опубликован.</p> : <>
           <progress className="academic-score-progress" aria-label="Накопленные баллы" value={points.earned} max={points.maximum} />
-          <p className="muted">Баллы за выполненные работы и посещение. Невыставленные результаты ещё не входят в сумму.</p>
-          <ul>{points.components.map(component => <li key={component.id}><span>{component.name}{component.incomplete && <small> · Есть неотмеченные занятия</small>}</span><strong>{component.points === null ? `Не выставлено · из ${component.maximum}` : `${component.points} из ${component.maximum}`}</strong></li>)}</ul>
+          <PointStanding points={points} assessment={d.assessment} />
+          <PointBreakdown title="Работа в семестре" components={points.components.filter(item => item.kind !== "final")} />
+          <PointBreakdown title={d.assessment === "credit" ? "Зачёт" : "Экзамен"} components={points.components.filter(item => item.kind === "final")} />
           {points.attendanceIncomplete && <p className="muted">Баллы за посещение предварительные: журнал заполнен не полностью.</p>}
           <details className="academic-scoring-rules">
             <summary>Правила оценивания дисциплины</summary>
-            <p>Преподаватель задаёт состав работ и максимум за каждую. Сумма максимумов — {points.maximum} баллов; разбивка указана выше.</p>
+            <p>В сумму входят выставленные баллы. Итоговую оценку подтверждает преподаватель.</p>
             {points.components.some(x => x.kind === "attendance") && <p>Посещение рассчитывается по журналу: доля присутствий среди отмеченных прошедших занятий × максимум за посещение. Пока журнал заполнен не полностью, результат предварительный.</p>}
-            <p>Шкала перевода баллов в итоговую оценку пока не опубликована. Итог экзамена или зачёта преподаватель выставляет отдельно; автоматически из суммы баллов он не рассчитывается.</p>
+            {!!points.scale?.length && <PointScaleTable scale={points.scale} assessment={d.assessment} />}
           </details>
         </>}
       </section>
@@ -47,9 +49,9 @@ export function DisciplinePage({ discipline: d }: { discipline: Discipline }) {
         <Result discipline={d} />
       </section>
       <div className="academic-discipline-grid">
-        <section className="academic-panel">
-          <h2>{points?.components.length ? "Как формируется итог" : "Оценки за отдельные работы"}</h2>
-          {points?.components.length ? <p>Накопленные баллы и результаты работ показаны выше. Итог экзамена или зачёта указан в блоке «Итоговая аттестация». Его выставляет преподаватель отдельно от накопленных баллов.</p> : d.grades.length ? (
+        {!points?.components.length && <section className="academic-panel">
+          <h2>Оценки за отдельные работы</h2>
+          {d.grades.length ? (
             <><p className="muted">Преподаватель выставил эти работы по пятибалльной шкале. Они не переводятся автоматически в накопленные баллы или итог аттестации.</p>
             <div
               className="academic-grades"
@@ -92,7 +94,7 @@ export function DisciplinePage({ discipline: d }: { discipline: Discipline }) {
           ) : (
             <p className="muted">Оценок за отдельные работы пока нет.</p>
           )}
-        </section>
+        </section>}
         <section className="academic-panel academic-about">
           <h2>О дисциплине</h2>
           <div>
@@ -133,4 +135,18 @@ export function DisciplinePage({ discipline: d }: { discipline: Discipline }) {
       )}
     </>
   );
+}
+
+function PointBreakdown({ title, components }: { title: string; components: StudentPoints["components"] }) {
+  if (!components.length) return null;
+  const maximum = components.reduce((total, item) => total + Number(item.maximum), 0);
+  const earned = components.reduce((total, item) => total + Number(item.points ?? 0), 0);
+  return <section className="point-breakdown">
+    <h3>{title} <span>{formatPoints(earned)} из {formatPoints(maximum)}</span></h3>
+    <ul>{components.map(component => <li key={component.id}>
+      <span>{component.name}{component.incomplete && <small> · Есть неотмеченные занятия</small>}</span>
+      <strong>{component.points === null ? `Не выставлено · из ${formatPoints(component.maximum)}`
+        : `${formatPoints(component.points)} из ${formatPoints(component.maximum)}`}</strong>
+    </li>)}</ul>
+  </section>;
 }

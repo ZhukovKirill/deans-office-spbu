@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useSession } from "../../shared/session";
 import { Journal } from "./Journal";
-import { PointsEditor } from "./PointsEditor";
+import { pointAssignments, PointsEditor } from "./PointsEditor";
 import { loadStaffContext } from "../identity/staffContext";
 import { Button } from "../../components/ui/button";
 import { PageHeader, SelectField, Skeleton } from "../../components/ui/primitives";
@@ -28,18 +28,20 @@ export function StaffPage() {
   const context = useRemote("staff-context", loadStaffContext);
   const canJournal = !!context.data?.roles.includes("Teacher") && !!context.data.assignments.length
     && !!session?.permissions.some(p => p.permission === "journal.write");
-  const journal = canJournal && query.get("view") === "journal";
+  const view = query.get("view");
+  const journal = canJournal && view === "journal";
+  const points = view === "points";
+  const assignments = pointAssignments(context.data);
   return <div className="performance-staff">
-    <PageHeader title={journal ? "Журнал" : "Успеваемость"} action={journal ? <Button asChild variant="outline"><Link to="?view=finals">Итоговые оценки</Link></Button> : canJournal && <Button asChild variant="outline"><Link to="?view=journal">Открыть журнал занятий</Link></Button>} />
+    <PageHeader title={points ? "Баллы" : journal ? "Журнал" : "Успеваемость"} action={<div className="staff-links">
+      {(journal || points) && <Button asChild variant="outline"><Link to="?view=finals">Итоговые оценки</Link></Button>}
+      {!journal && canJournal && <Button asChild variant="outline"><Link to="?view=journal">Открыть журнал занятий</Link></Button>}
+      {!points && !!assignments.length && <Button asChild variant="outline"><Link to="?view=points">Баллы</Link></Button>}
+    </div>} />
     {context.error ? <RequestFailure error={context.error} retry={context.retry} />
       : !context.data ? <Skeleton />
-        : <>
-          {journal
-            ? <Journal />
-            : <>
-              <FinalsPage />
-            </>}
-        </>}
+        : points ? <PointsEditor context={context.data} assignments={assignments} />
+          : journal ? <Journal /> : <FinalsPage />}
   </div>;
 }
 function FinalsPage() {
@@ -223,7 +225,7 @@ function FinalsPage() {
           (saveError.status === 401 || saveError.status === 403) ? (
             <RequestFailure error={saveError} retry={performance.retry} />
           ) : null}
-          {saveError instanceof ApiError && saveError.status === 409 && (
+          {saveError instanceof ApiError && saveError.status === 409 && saveError.code !== "final_attendance_required" && (
             <Button
               variant="outline"
               onClick={() => {
@@ -244,7 +246,9 @@ function FinalsPage() {
               canWrite={canWrite}
             />
           )}
-          {discipline && student && assigned && <PointsEditor key={`points/${studentId}/${discipline.id}`} studentId={studentId} courseId={discipline.id} />}
+          {discipline && student && canWrite && <Button asChild variant="outline">
+            <Link to={"?" + new URLSearchParams({ view: "points", course: discipline.id, student: studentId })}>Баллы по дисциплине</Link>
+          </Button>}
           {discipline && <History key={discipline.version} studentId={studentId} courseId={discipline.id} />}
         </>
       )}
@@ -275,8 +279,11 @@ function ResultEditor({
   const correcting = discipline.final !== null;
   const allowed = canWrite;
   const isLocal = discipline.isLocal !== false;
+  const attendanceRequired = error instanceof ApiError && error.code === "final_attendance_required";
   const message = error
-    ? error instanceof ApiError && error.status === 400
+    ? attendanceRequired
+      ? "Подтвердите явку студента в разделе «Баллы», чтобы выставить проходной результат."
+      : error instanceof ApiError && error.status === 400
       ? "Проверьте итог: экзамен — оценка от 2 до 5, зачёт — зачтено или не зачтено."
       : error instanceof ApiError && error.status === 409
         ? "Результат изменился или принадлежит внешнему источнику. Обновите данные перед повтором."
@@ -339,7 +346,7 @@ function ResultEditor({
       )}
       {!editing && isLocal && allowed && <Button type="button" variant="outline" onClick={() => setEditing(true)}>{correcting ? "Исправить результат" : "Внести результат"}</Button>}
       {editing && <label>Причина изменения{correcting ? " (обязательно)" : ""}<textarea className="staff-reason" value={reason} onChange={e => setReason(e.target.value)} required={correcting} maxLength={1000} disabled={busy} /></label>}
-      {editing && allowed && <Button variant="primary" disabled={busy || !isLocal || (correcting && !reason.trim()) || (error instanceof ApiError && error.status === 409)} type="submit">
+      {editing && allowed && <Button variant="primary" disabled={busy || !isLocal || (correcting && !reason.trim()) || (error instanceof ApiError && error.status === 409 && !attendanceRequired)} type="submit">
         {busy ? "Сохраняем…" : "Сохранить результат"}
       </Button>}
     </form>

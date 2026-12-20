@@ -220,6 +220,36 @@ namespace Dean.Api.Migrations
                     b.ToTable("AcademicSemester");
                 });
 
+            modelBuilder.Entity("Dean.Api.Modules.AcademicPerformance.CourseFinalAttendance", b =>
+                {
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UniversityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StudentId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("Present")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CourseId", "UniversityId", "StudentId");
+
+                    b.HasIndex("CourseId", "GroupId", "UniversityId");
+
+                    b.HasIndex("StudentId", "GroupId", "UniversityId");
+
+                    b.ToTable("CourseFinalAttendance");
+                });
+
             modelBuilder.Entity("Dean.Api.Modules.AcademicPerformance.CoursePointComponent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -246,6 +276,9 @@ namespace Dean.Api.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("UniversityId")
                         .HasColumnType("uuid");
 
@@ -266,6 +299,9 @@ namespace Dean.Api.Migrations
 
                     b.Property<Guid>("UniversityId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("RequiresFinalAttendance")
+                        .HasColumnType("boolean");
 
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
@@ -1205,6 +1241,23 @@ namespace Dean.Api.Migrations
                     b.HasOne("Dean.Api.Modules.Identity.University", null)
                         .WithMany()
                         .HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Dean.Api.Modules.AcademicPerformance.CourseFinalAttendance", b =>
+                {
+                    b.HasOne("Dean.Api.Modules.AcademicPerformance.AcademicCourse", null)
+                        .WithMany()
+                        .HasForeignKey("CourseId", "GroupId", "UniversityId")
+                        .HasPrincipalKey("Id", "GroupId", "UniversityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Dean.Api.Modules.Identity.StudentProfile", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId", "GroupId", "UniversityId")
+                        .HasPrincipalKey("UserId", "StudyGroupId", "UniversityId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

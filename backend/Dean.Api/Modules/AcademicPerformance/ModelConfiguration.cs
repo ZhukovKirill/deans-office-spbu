@@ -95,3 +95,16 @@ public sealed class StudentPointScoreConfiguration : IEntityTypeConfiguration<St
         b.ToTable(t => t.HasCheckConstraint("CK_StudentPointScore_Points", "\"Points\" IS NULL OR \"Points\" >= 0"));
     }
 }
+
+public sealed class CourseFinalAttendanceConfiguration : IEntityTypeConfiguration<CourseFinalAttendance>
+{
+    public void Configure(EntityTypeBuilder<CourseFinalAttendance> b)
+    {
+        b.HasKey(x => new { x.CourseId, x.UniversityId, x.StudentId });
+        b.Property(x => x.Version).IsConcurrencyToken();
+        b.HasOne<AcademicCourse>().WithMany().HasForeignKey(x => new { x.CourseId, x.GroupId, x.UniversityId })
+            .HasPrincipalKey(x => new { x.Id, x.GroupId, x.UniversityId }).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<StudentProfile>().WithMany().HasForeignKey(x => new { x.StudentId, x.GroupId, x.UniversityId })
+            .HasPrincipalKey(x => new { x.UserId, x.StudyGroupId, x.UniversityId }).OnDelete(DeleteBehavior.Restrict);
+    }
+}

@@ -9,6 +9,7 @@ import {
   type Discipline,
 } from "./model";
 import { Icon } from "./Icon";
+import { formatPoints } from "./PointRules";
 export function Result({ discipline: d }: { discipline: Discipline }) {
   return (
     <StatusBadge tone={resultPresentation[d.status].tone}>
@@ -24,7 +25,7 @@ function AccumulatedPoints({ courseId }: { courseId: string }) {
     loadStudentPoints(courseId, controller.signal).then(value => { if (!controller.signal.aborted) setPoints(value); }).catch(() => {});
     return () => controller.abort();
   }, [courseId]);
-  return points?.components.length ? <small className="academic-course-points">Набрано {points.earned} из {points.maximum} баллов</small> : null;
+  return points?.components.length ? <small className="academic-course-points">Набрано {formatPoints(points.earned)} из {formatPoints(points.maximum)} баллов</small> : null;
 }
 export function ResultsTable({
   disciplines,
