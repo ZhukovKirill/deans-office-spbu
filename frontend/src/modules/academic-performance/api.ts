@@ -16,6 +16,11 @@ export type StudentPoints = components["schemas"]["StudentPointsDto"];
 export type PointPlan = components["schemas"]["CoursePointPlanDto"];
 type Performance = components["schemas"]["PerformanceResponse"];
 
+function orderedComponents<T extends { kind: string; name: string; date?: string | null }>(components: readonly T[]): T[] {
+  const kinds = ["assessment", "attendance", "activity", "final"];
+  return [...components].sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.name.localeCompare(b.name, "ru"));
+}
+
 function grade(input: number | string | null | undefined): Grade {
   const value = Number(input);
   if (value !== 2 && value !== 3 && value !== 4 && value !== 5)
@@ -102,11 +107,11 @@ export const loadPerformance: PerformanceLoader = async (
 export async function loadStudentPoints(courseId: string, signal: AbortSignal): Promise<StudentPoints> {
   const { data, error, response } = await client.GET("/api/academic-performance/student/courses/{courseId}/points", { params: { path: { courseId } }, signal });
   await check(response, error);
-  return data!;
+  return { ...data!, components: orderedComponents(data!.components) };
 }
 export async function loadPointPlan(courseId: string, signal: AbortSignal): Promise<PointPlan> {
   const { data, error, response } = await client.GET("/api/academic-performance/staff/courses/{courseId}/points-plan", { params: { path: { courseId } }, signal });
-  await check(response, error); return data!;
+  await check(response, error); return { ...data!, components: orderedComponents(data!.components) };
 }
 export async function loadStaffPointScores(studentId: string, courseId: string, signal: AbortSignal) {
   const { data, error, response } = await client.GET("/api/academic-performance/staff/students/{studentId}/courses/{courseId}/points", { params: { path: { studentId, courseId } }, signal });

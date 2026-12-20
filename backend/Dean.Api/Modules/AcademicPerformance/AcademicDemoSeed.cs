@@ -32,7 +32,8 @@ public static class AcademicDemoSeed
         for (var i = 1; i <= 2; i++)
         {
             var email = $"student{i}@demo.invalid";
-            var studentId = await db.Users.Where(x => x.UniversityId == universityId && x.Email == email).Select(x => x.Id).SingleAsync();
+            var studentId = await db.Users.Where(x => x.UniversityId == universityId && (x.Email == email || (i == 1 && x.UserName == "student")))
+                .OrderByDescending(x => x.Email == email).Select(x => x.Id).FirstAsync();
             var profile = await db.StudentProfiles.SingleOrDefaultAsync(p => p.UserId == studentId && p.UniversityId == universityId && p.StudyGroupId == groupId);
             if (profile is null) continue;
             // Illustrative only; fill missing demo profile fields without overwriting edits.

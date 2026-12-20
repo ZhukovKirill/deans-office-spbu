@@ -81,6 +81,14 @@ public static class JournalEndpoints
         var journals = await db.Set<LessonJournal>().AsNoTracking().Include(x => x.Entries)
             .Where(x => x.UniversityId == actor.UniversityId && x.CourseId == course.Id)
             .ToDictionaryAsync(x => x.Id, ct);
+        var canGrade = actor.Can(Permissions.GradesWrite, actor.UniversityId, course.GroupId);
+        JournalPointDto[] scores = [];
+        if (canGrade)
+        {
+            await guard.Require(Permissions.GradesWrite, actor.UniversityId, course.GroupId, ct);
+            scores = await db.Set<StudentPointScore>().AsNoTracking().Where(x => x.UniversityId == actor.UniversityId && x.CourseId == courseId)
+                .Select(x => new JournalPointDto(x.StudentId, x.ComponentId, x.Points, x.Version)).ToArrayAsync(ct);
+        }
 
         return Results.Ok(new JournalResponse(course.Id, course.Name, course.GroupId, course.SemesterId,
             lessons.Where(x => x.GroupId == course.GroupId && x.SemesterId == course.SemesterId).Select(lesson =>
@@ -93,9 +101,9 @@ public static class JournalEndpoints
                     {
                         var entry = journal?.Entries.SingleOrDefault(x => x.StudentId == student.Id);
                         return new JournalRowDto(student.Id, student.Name, entry?.Grade,
-                            entry?.Attendance ?? AttendanceMark.Unmarked, entry?.CorrectionReason, entry?.Activity ?? ActivityMark.Unmarked);
+                            entry?.Attendance ?? AttendanceMark.Unmarked, entry?.CorrectionReason, entry?.Activity ?? ActivityMark.Unmarked, entry?.PlusCount ?? 0);
                     }).ToArray());
-            }).ToArray()));
+            }).ToArray(), students.Select(x => new JournalStudentDto(x.Id, x.Name)).ToArray(), scores, canGrade));
     }
 
     private static async Task<IResult> Save(
@@ -122,6 +130,12 @@ public static class JournalEndpoints
         if (input.Lessons is null || input.Lessons.Length > 500 || input.Lessons.Select(x => x.LessonId).Distinct().Count() != input.Lessons.Length)
             return KernelHttp.Problem(ctx, 400, "invalid_journal_import");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (input.Scores is { Length: > 0 })
+        {
+            await guard.Require(Permissions.GradesWrite, actor.UniversityId, course.GroupId, ct);
+            var result = await PointEndpoints.SaveJournalScores(course, input.Scores, input.PlanVersion, directory, db, audit, ctx, ct);
+            if (result is not IStatusCodeHttpResult { StatusCode: 204 }) return result;
+        }
         foreach (var lesson in input.Lessons.OrderBy(x => x.LessonId))
         {
             var result = await SaveLesson(lesson.LessonId, new(lesson.Version, lesson.Rows), current, guard, db, schedule, directory, gradeNotifications, clock, audit, ctx, ct, courseId);
@@ -164,7 +178,9 @@ public static class JournalEndpoints
             var entry = journal?.Entries.SingleOrDefault(x => x.StudentId == row.StudentId);
             return (Input: row, Entry: entry, PreviousGrade: entry?.Grade,
                 PreviousAttendance: entry?.Attendance ?? AttendanceMark.Unmarked,
-                PreviousActivity: entry?.Activity ?? ActivityMark.Unmarked);
+                PreviousActivity: entry?.Activity ?? ActivityMark.Unmarked,
+                PreviousPlusCount: entry?.PlusCount ?? 0,
+                PlusCount: row.PlusCount ?? (row.Activity.HasValue ? (row.Activity == ActivityMark.Plus ? 1 : 0) : entry?.PlusCount ?? 0));
         }).ToArray();
 
         foreach (var row in previousRows)
@@ -177,7 +193,7 @@ public static class JournalEndpoints
         }
 
         var changedRows = previousRows.Where(x => x.PreviousGrade != x.Input.Grade
-            || x.PreviousAttendance != x.Input.Attendance || (x.Input.Activity.HasValue && x.PreviousActivity != x.Input.Activity.Value)).ToArray();
+            || x.PreviousAttendance != x.Input.Attendance || x.PreviousPlusCount != x.PlusCount || (x.Input.Activity.HasValue && x.PreviousActivity != x.Input.Activity.Value)).ToArray();
         if (changedRows.Length == 0) return Results.NoContent();
         if (input.Version != (journal?.Version ?? 0)) return KernelHttp.Problem(ctx, 409, "journal_conflict");
 
@@ -199,7 +215,9 @@ public static class JournalEndpoints
 
             entry.Grade = changed.Input.Grade;
             entry.Attendance = changed.Input.Attendance;
-            if (changed.Input.Activity.HasValue) entry.Activity = changed.Input.Activity.Value;
+            entry.PlusCount = changed.PlusCount;
+            if (changed.Input.PlusCount.HasValue) entry.Activity = changed.PlusCount > 0 ? ActivityMark.Plus : ActivityMark.Unmarked;
+            else if (changed.Input.Activity.HasValue) entry.Activity = changed.Input.Activity.Value;
             if (changed.PreviousGrade is not null && changed.Input.Grade != changed.PreviousGrade)
                 entry.CorrectionReason = changed.Input.Reason!.Trim();
             else if (changed.PreviousGrade is null && changed.Input.Grade is not null)

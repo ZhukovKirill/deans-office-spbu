@@ -107,7 +107,7 @@ export function Overview({
       <div className="academic-overview-grid">
         <section className="academic-panel">
           <h2>Дисциплины</h2>
-          <p className="muted performance-scale-caption">Шкала F–A ориентировочная. Итог выставляет преподаватель.</p>
+          <p className="muted performance-scale-caption">Шкала СПбГУ · 100 баллов. Итог выставляет преподаватель.</p>
           <ResultsTable disciplines={disciplines} href={href} />
         </section>
         <section className="academic-panel academic-session">
@@ -164,7 +164,7 @@ export function AllResults({
   return (
     <>
       <section className="academic-panel academic-results">
-        <p className="muted performance-scale-caption">Шкала F–A ориентировочная. Итог выставляет преподаватель.</p>
+        <p className="muted performance-scale-caption">Шкала СПбГУ · 100 баллов. Итог выставляет преподаватель.</p>
         <ResultsTable disciplines={shown} href={href} />
         {!shown.length && (
           <p className="muted">Нет результатов с таким статусом.</p>

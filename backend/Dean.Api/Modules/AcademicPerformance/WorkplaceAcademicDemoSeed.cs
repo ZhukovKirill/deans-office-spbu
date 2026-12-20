@@ -13,6 +13,12 @@ public sealed class WorkplaceAcademicDemoSeed(AppDbContext db, TimeProvider cloc
         await SeedStudentAcademicFields(ct);
         await SeedLegacyCatalog(ct);
         await SeedAssessmentCalendar(ct);
+        await SeedPointPlans(ct);
+        await SeedLebedevControlWorks(ct);
+    }
+
+    private async Task SeedPointPlans(CancellationToken ct)
+    {
         const string version = "academic-points-v1";
         var university = ScheduleDemo.University;
         if (await db.Set<DemoUpgrade>().AnyAsync(x => x.UniversityId == university && x.Version == version, ct)) return;
@@ -67,6 +73,38 @@ public sealed class WorkplaceAcademicDemoSeed(AppDbContext db, TimeProvider cloc
             }
         }
         db.Add(new DemoUpgrade { UniversityId = university, Version = version, AppliedAt = now });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task SeedLebedevControlWorks(CancellationToken ct)
+    {
+        const string version = "academic-lebedev-control-works-v1";
+        var university = ScheduleDemo.University;
+        if (await db.Set<DemoUpgrade>().AnyAsync(x => x.UniversityId == university && x.Version == version, ct)) return;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var semester = await db.Set<AcademicSemester>().SingleAsync(x => x.UniversityId == university && x.IsDefault, ct);
+        var dates = new[] { new DateOnly(2026, 10, 12), new DateOnly(2026, 11, 9) };
+        for (var group = 0; group < 3; group++)
+        {
+            var courseId = WorkplaceDemo.FixtureId($"course/{group}/0/{semester.Id}");
+            var course = await db.Set<AcademicCourse>().SingleOrDefaultAsync(x => x.Id == courseId && x.UniversityId == university, ct);
+            var plan = await db.Set<CoursePointPlan>().Include(x => x.Components).SingleOrDefaultAsync(x => x.CourseId == courseId && x.UniversityId == university, ct);
+            // Only enrich the original demo plan. Existing teacher edits and scores belong to the teacher.
+            if (course is null || plan is null || plan.Version != 1) continue;
+            var controls = plan.Components.Where(x => x.Kind == "assessment" && x.Maximum == 20 && x.Date == null && (x.Name == "Контрольная работа 1" || x.Name == "Контрольная работа 2")).OrderBy(x => x.Name).ToArray();
+            if (controls.Length != 2 || await db.Set<StudentPointScore>().AnyAsync(x => x.CourseId == courseId && x.UniversityId == university, ct)) continue;
+            var students = await db.StudentProfiles.Where(x => x.UniversityId == university && x.StudyGroupId == course.GroupId).OrderBy(x => x.UserId).Select(x => x.UserId).ToArrayAsync(ct);
+            for (var work = 0; work < controls.Length; work++)
+            {
+                controls[work].Date = dates[work];
+                for (var student = 0; student < students.Length; student++)
+                    db.Add(new StudentPointScore { Id = Guid.NewGuid(), UniversityId = university, GroupId = course.GroupId, CourseId = courseId,
+                        ComponentId = controls[work].Id, StudentId = students[student], Points = (12 + student * 7 + work * 11) % 21, Version = 1, UpdatedAt = clock.GetUtcNow() });
+            }
+            plan.Version++;
+        }
+        db.Add(new DemoUpgrade { UniversityId = university, Version = version, AppliedAt = clock.GetUtcNow() });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }

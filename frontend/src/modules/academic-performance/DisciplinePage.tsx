@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ApiError } from "../../shared/api";
 import { loadStudentPoints, type StudentPoints } from "./api";
 import { InlineError } from "../../shared/states";
+import { gradeForPoints, GradingScaleRules } from "./gradingScale";
 export function DisciplinePage({ discipline: d }: { discipline: Discipline }) {
   const [points, setPoints] = useState<StudentPoints>();
   const [pointsError, setPointsError] = useState<unknown>();
@@ -22,15 +23,17 @@ export function DisciplinePage({ discipline: d }: { discipline: Discipline }) {
         <div className="academic-points-heading"><h2 id="points-title">Накопленные баллы</h2>{!!points?.components.length && <strong>Набрано {points.earned} из {points.maximum}</strong>}</div>
         {pointsError ? <InlineError message={pointsError instanceof ApiError && pointsError.status === 403 ? "Нет доступа к балльному плану. Обратитесь к администратору." : "Не удалось загрузить балльный план. Проверьте соединение и повторите попытку."} traceId={pointsError instanceof ApiError ? pointsError.traceId : undefined} onRetry={pointsError instanceof ApiError && pointsError.status === 403 ? undefined : () => setPointsAttempt(value => value + 1)} /> : pointsMissing ? <p className="muted">Балльный план для этой дисциплины пока недоступен.</p> : !points ? <p className="muted" role="status">Загружаем баллы…</p> : points.components.length === 0 ? <p className="muted">Балльный план ещё не опубликован.</p> : <>
           <progress className="academic-score-progress" aria-label="Накопленные баллы" value={points.earned} max={points.maximum} />
+          <p>Текущий уровень: <strong>{gradeForPoints(Number(points.earned)).letter} · {d.assessment === "credit" ? gradeForPoints(Number(points.earned)).credit : gradeForPoints(Number(points.earned)).exam}</strong></p>
           <p className="muted">Баллы за выполненные работы и посещение. Невыставленные результаты ещё не входят в сумму.</p>
-          <ul>{points.components.map(component => <li key={component.id}><span>{component.name}{component.incomplete && <small> · Есть неотмеченные занятия</small>}</span><strong>{component.points === null ? `Не выставлено · из ${component.maximum}` : `${component.points} из ${component.maximum}`}</strong></li>)}</ul>
+          <ul>{points.components.map(component => <li key={component.id}><span>{component.name}{component.date && <small className="academic-assessment-date">{formatDate(component.date)}</small>}{component.incomplete && <small> · Есть неотмеченные занятия</small>}</span><strong>{component.points === null ? `Не выставлено · из ${component.maximum}` : `${component.points} из ${component.maximum}`}</strong></li>)}</ul>
           {points.attendanceIncomplete && <p className="muted">Баллы за посещение предварительные: журнал заполнен не полностью.</p>}
           <details className="academic-scoring-rules">
             <summary>Правила оценивания дисциплины</summary>
             <p>Преподаватель задаёт состав работ и максимум за каждую. Сумма максимумов — {points.maximum} баллов; разбивка указана выше.</p>
             {points.components.some(x => x.kind === "attendance") && <p>Баллы за посещение: количество присутствий × максимум за посещение / количество запланированных занятий без отменённых.</p>}
-            {points.components.some(x => x.kind === "activity") && <p>Баллы за работу на уроке: количество плюсов × максимум за работу / количество запланированных занятий без отменённых. Минус даёт 0 баллов.</p>}
-            <p>Шкала перевода баллов в итоговую оценку пока не опубликована. Итог экзамена или зачёта преподаватель выставляет отдельно; автоматически из суммы баллов он не рассчитывается.</p>
+            {points.components.some(x => x.kind === "activity") && <p>За каждый плюс начисляется максимум за работу, делённый на количество запланированных занятий без отменённых. Сумма ограничена максимумом за работу.</p>}
+            <GradingScaleRules />
+            <p>Даже при достаточном количестве баллов за семестр явка на {d.assessment === "credit" ? "зачёт" : "экзамен"} обязательна. Итог подтверждает преподаватель.</p>
           </details>
         </>}
       </section>

@@ -1852,6 +1852,9 @@ export interface components {
         };
         JournalImportRequest: {
             lessons: components["schemas"]["JournalImportLesson"][];
+            scores?: null | components["schemas"]["JournalPointInput"][];
+            /** Format: int64 */
+            planVersion?: null | number | string;
         };
         JournalLessonDto: {
             /** Format: uuid */
@@ -1866,6 +1869,24 @@ export interface components {
             version: number | string;
             rows: components["schemas"]["JournalRowDto"][];
         };
+        JournalPointDto: {
+            studentId: string;
+            /** Format: uuid */
+            componentId: string;
+            /** Format: double */
+            points: null | number | string;
+            /** Format: int64 */
+            version: number | string;
+        };
+        JournalPointInput: {
+            studentId: string;
+            /** Format: uuid */
+            componentId: string;
+            /** Format: double */
+            points: null | number | string;
+            /** Format: int64 */
+            version: number | string;
+        };
         JournalResponse: {
             /** Format: uuid */
             courseId: string;
@@ -1874,6 +1895,10 @@ export interface components {
             groupId: string;
             semesterId: string;
             lessons: components["schemas"]["JournalLessonDto"][];
+            students?: null | components["schemas"]["JournalStudentDto"][];
+            scores?: null | components["schemas"]["JournalPointDto"][];
+            /** @default false */
+            canGrade: boolean;
         };
         JournalRowDto: {
             studentId: string;
@@ -1883,6 +1908,11 @@ export interface components {
             attendance: components["schemas"]["AttendanceMark"];
             correctionReason: null | string;
             activity?: components["schemas"]["ActivityMark"];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            plusCount: number | string;
         };
         JournalRowInput: {
             studentId: string;
@@ -1891,6 +1921,12 @@ export interface components {
             attendance: components["schemas"]["AttendanceMark"];
             reason?: null | string;
             activity?: null | components["schemas"]["ActivityMark"];
+            /** Format: int32 */
+            plusCount?: null | number | string;
+        };
+        JournalStudentDto: {
+            studentId: string;
+            fullName: string;
         };
         LoginRequest: {
             email: string;
@@ -2060,6 +2096,8 @@ export interface components {
             points: null | number | string;
             /** Format: int64 */
             version: number | string;
+            /** Format: int64 */
+            planVersion?: null | number | string;
         };
         SaveResultRequest: {
             kind: components["schemas"]["FinalKind"];
@@ -2140,6 +2178,8 @@ export interface components {
             /** Format: double */
             points: null | number | string;
             incomplete: boolean;
+            /** Format: date */
+            date?: null | string;
         };
         StudentPointScoreDto: {
             /** Format: uuid */

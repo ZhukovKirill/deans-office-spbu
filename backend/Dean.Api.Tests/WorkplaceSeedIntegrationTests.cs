@@ -55,6 +55,16 @@ public sealed class WorkplaceSeedIntegrationTests
                 }
                 var schedule = scope.ServiceProvider.GetRequiredService<IScheduleJournalLessons>();
                 foreach (var course in linked) Assert.Equal(20, (await schedule.List(ScheduleDemo.University, course, default)).Length);
+                for (var group = 0; group < 3; group++)
+                {
+                    var lebedevCourse = WorkplaceDemo.FixtureId($"course/{group}/0/2026-autumn");
+                    var controls = await db.Set<CoursePointComponent>().Where(x => x.CourseId == lebedevCourse && x.Kind == "assessment").ToArrayAsync();
+                    Assert.Equal(2, controls.Length);
+                    Assert.All(controls, x => { Assert.Equal(20m, x.Maximum); Assert.NotNull(x.Date); });
+                    var scoreRows = await db.Set<StudentPointScore>().Where(x => x.CourseId == lebedevCourse).ToArrayAsync();
+                    Assert.Equal(20, scoreRows.Length);
+                    Assert.All(scoreRows, x => Assert.InRange(x.Points!.Value, 0m, 20m));
+                }
                 foreach (var student in students)
                 {
                     var results = await db.Set<AcademicResult>().Where(x => x.StudentId == student.UserId && linked.Contains(x.CourseId)).ToArrayAsync();

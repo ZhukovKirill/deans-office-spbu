@@ -4,55 +4,73 @@ import { Skeleton } from "../../components/ui/primitives";
 import { ApiError } from "../../shared/api";
 import { loadPointPlan, loadStaffPointScores, savePointPlan, savePointScore, type PointPlan } from "./api";
 import { RequestFailure, useRemote } from "./remote";
+import { GradingScaleRules } from "./gradingScale";
 
-export function PointsEditor({ studentId, courseId }: { studentId: string; courseId: string }) {
+const defaultComponents: PointPlan["components"] = [
+  { id: "", name: "Контрольная работа 1", kind: "assessment", maximum: 20, isAttendance: false },
+  { id: "", name: "Контрольная работа 2", kind: "assessment", maximum: 20, isAttendance: false },
+  { id: "", name: "Посещение занятий", kind: "attendance", maximum: 10, isAttendance: true },
+  { id: "", name: "Работа на уроке", kind: "activity", maximum: 10, isAttendance: false },
+  { id: "", name: "Итоговая аттестация", kind: "final", maximum: 40, isAttendance: false },
+];
+
+export function PointsEditor({ studentId, courseId, onSaved }: { studentId?: string; courseId: string; onSaved?: () => void }) {
   const loadPlan = useCallback((signal: AbortSignal) => loadPointPlan(courseId, signal), [courseId]);
   const plan = useRemote(courseId, loadPlan);
-  const loadScores = useCallback((signal: AbortSignal) => loadStaffPointScores(studentId, courseId, signal), [studentId, courseId]);
-  const scores = useRemote(studentId + "/" + courseId, loadScores);
+  const loadScores = useCallback((signal: AbortSignal) => loadStaffPointScores(studentId!, courseId, signal), [studentId, courseId]);
+  const scores = useRemote(studentId ? studentId + "/" + courseId : "", loadScores);
   const [draft, setDraft] = useState<PointPlan>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const value = draft ?? plan.data;
   if (plan.error) return <RequestFailure error={plan.error} retry={plan.retry} title="Не удалось загрузить балльный план" />;
-  if (scores.error) return <RequestFailure error={scores.error} retry={scores.retry} title="Не удалось загрузить баллы" />;
-  if (!value || scores.data === undefined) return <Skeleton label="Загружаем баллы…" />;
-  const components = draft || value.components.length ? value.components : [
-    { id: "", name: "Контрольная работа 1", kind: "assessment", maximum: 20, isAttendance: false },
-    { id: "", name: "Контрольная работа 2", kind: "assessment", maximum: 20, isAttendance: false },
-    { id: "", name: "Посещение занятий", kind: "attendance", maximum: 10, isAttendance: true },
-    { id: "", name: "Итоговая аттестация", kind: "final", maximum: 50, isAttendance: false },
-  ];
-  const scored = scores.data.length > 0;
-  const validPlan = components.length > 0 && components.every(x => x.name.trim() && Number(x.maximum) > 0) && components.filter(x => x.isAttendance).length <= 1 && components.filter(x => x.kind === "activity").length <= 1 && components.reduce((sum,x) => sum + Number(x.maximum), 0) === 100;
+  if (studentId && scores.error) return <RequestFailure error={scores.error} retry={scores.retry} title="Не удалось загрузить баллы" />;
+  if (!plan.data || (studentId && scores.data === undefined)) return <Skeleton label="Загружаем баллы…" />;
+  const value = draft ?? plan.data;
+  const components = draft || value.components.length ? value.components : defaultComponents;
+  const total = components.reduce((sum, x) => sum + Math.round(Number(x.maximum) * 100), 0) / 100;
+  const semesterPoints = components.filter(x => x.kind !== "final").reduce((sum, x) => sum + Math.round(Number(x.maximum) * 100), 0) / 100;
+  const validPlan = components.length > 0 && components.every(x => x.name.trim() && Number(x.maximum) > 0) && components.filter(x => x.isAttendance).length <= 1 && components.filter(x => x.kind === "activity").length <= 1 && total === 100;
+
+  function update(index: number, patch: Partial<PointPlan["components"][number]>) {
+    setDraft({ ...value, components: components.map((x, n) => n === index ? { ...x, ...patch } : x) });
+  }
+
   async function submitPlan() {
     setBusy(true); setMessage("");
     try {
-      const saved = await savePointPlan(courseId, { version: Number(value?.version ?? 0), components: components.map(x => ({ id: x.id || null, name: x.name, kind: x.kind, maximum: Number(x.maximum), isAttendance: x.isAttendance, date: "date" in x ? x.date : null })) });
-      setDraft(saved); plan.retry(); scores.retry(); setMessage("Балльный план сохранён.");
-    } catch (error) { setMessage(error instanceof ApiError && error.status === 409 ? "План изменился или его веса уже закреплены выставленными баллами." : "Не удалось сохранить балльный план."); }
-    finally { setBusy(false); }
+      await savePointPlan(courseId, { version: Number(value.version), components: components.map(x => ({ id: x.id || null, name: x.name, kind: x.kind, maximum: Number(x.maximum), isAttendance: x.isAttendance, date: x.kind === "assessment" ? x.date ?? null : null })) });
+      setDraft(undefined); plan.retry(); if (studentId) scores.retry(); onSaved?.(); setMessage("Балльный план сохранён.");
+    } catch (error) {
+      setMessage(error instanceof ApiError && error.status === 409 ? "План изменился либо новые максимумы или виды работ конфликтуют с уже выставленными баллами. Проверьте результаты студентов." : "Не удалось сохранить балльный план.");
+    } finally { setBusy(false); }
   }
-  return <section className="academic-panel points-editor" aria-label="Балльный план и баллы студента">
+
+  return <section className="academic-panel points-editor" aria-label="Правила оценивания">
     <h3>Правила оценивания · 100 баллов</h3>
-    <p className="muted">Настройте работы, даты и их вес для выбранной дисциплины. План относится ко всем студентам этой группы.</p>
-    {scored && <p role="note">По дисциплине уже выставлены баллы. Изменение состава и весов работ ограничено, чтобы сохранить результаты студентов.</p>}
-    <p className="muted">Итог экзамена или зачёта выставляется отдельно. Шкала автоматического перевода баллов пока не опубликована.</p>
+    <p className="muted">Распределите баллы между работами в семестре и итоговой аттестацией. Правила действуют для выбранной дисциплины и группы.</p>
+    <div className="plan-split"><span>Работа в семестре <strong>{semesterPoints} баллов</strong></span><span>Итоговая аттестация <strong>{total - semesterPoints} баллов</strong></span></div>
     {components.map((component, i) => {
       const score = scores.data?.find(x => x.componentId === component.id);
+      const automatic = component.isAttendance || component.kind === "activity";
       return <div className="points-editor-row" key={component.id || i}>
-        <label>Название компонента<input aria-label={`Название компонента ${i + 1}`} value={component.name} disabled={busy || scored} onChange={e => setDraft({ ...value, components: components.map((x,n) => n === i ? { ...x, name: e.target.value } : x) })} /></label>
-        <label>Вид компонента<select aria-label={`Вид компонента ${i + 1}`} value={component.kind} disabled={busy || scored} onChange={e => setDraft({ ...value, components: components.map((x,n) => n === i ? { ...x, kind: e.target.value, isAttendance: e.target.value === "attendance" } : x) })}><option value="assessment">Контрольная или другая работа</option><option value="attendance">Посещение занятий</option><option value="activity">Работа на уроке (+/−)</option><option value="final">Итоговая аттестация</option></select></label>
-        <label>Максимум баллов<input aria-label={`Максимум: ${component.name}`} type="number" min="1" max="100" step="0.5" value={component.maximum} disabled={busy || scored} onChange={e => setDraft({ ...value, components: components.map((x,n) => n === i ? { ...x, maximum: Number(e.target.value) } : x) })} /></label>
-        {!scored && <button type="button" className="text-button" aria-label={`Удалить компонент ${component.name}`} disabled={busy} onClick={() => setDraft({ ...value, components: components.filter((_,n) => n !== i) })}>Удалить</button>}
-        {component.kind === "assessment" && <label>Дата работы<input aria-label={`Дата: ${component.name}`} type="date" value={"date" in component ? component.date ?? "" : ""} disabled={busy} onChange={e => setDraft({ ...value, components: components.map((x,n) => n === i ? { ...x, date: e.target.value || null } : x) })} /></label>}
-        {component.isAttendance || component.kind === "activity" ? <span>Рассчитывается из журнала занятий автоматически</span> : <label>Баллы студента<input aria-label={`Баллы: ${component.name}`} type="number" min="0" max={component.maximum} step="0.5" placeholder="Не выставлено" defaultValue={score?.points ?? ""} disabled={!component.id || busy} onBlur={async e => { if (!component.id) return; const points = e.target.value === "" ? null : Number(e.target.value); if (points === (score?.points == null ? null : Number(score.points))) return; try { await savePointScore(studentId, courseId, component.id, { points, version: Number(score?.version ?? 0) }); scores.retry(); setMessage("Баллы сохранены."); } catch (error) { setMessage(error instanceof ApiError && error.status === 409 ? "Баллы уже изменились. Обновите страницу." : "Не удалось сохранить баллы."); } }} /> </label>}
+        <label>Название компонента<input aria-label={"Название компонента " + (i + 1)} value={component.name} disabled={busy} onChange={e => update(i, { name: e.target.value })} /></label>
+        <label>Вид компонента<select aria-label={"Вид компонента " + (i + 1)} value={component.kind} disabled={busy} onChange={e => update(i, { kind: e.target.value, isAttendance: e.target.value === "attendance" })}><option value="assessment">Контрольная или другая работа</option><option value="attendance">Посещение занятий</option><option value="activity">Работа на уроке (+)</option><option value="final">Итоговая аттестация</option></select></label>
+        <label>Максимум баллов<input aria-label={"Максимум: " + component.name} type="number" min="0.01" max="100" step="0.01" value={component.maximum} disabled={busy} onChange={e => update(i, { maximum: Number(e.target.value) })} /></label>
+        {component.kind === "assessment" && <label>Дата работы<input aria-label={"Дата: " + component.name} type="date" value={component.date ?? ""} disabled={busy} onChange={e => update(i, { date: e.target.value || null })} /></label>}
+        <button type="button" className="text-button" aria-label={"Удалить компонент " + component.name} disabled={busy} onClick={() => setDraft({ ...value, components: components.filter((_, n) => n !== i) })}>Удалить</button>
+        {automatic ? <span className="muted">Рассчитывается из журнала занятий автоматически</span> : studentId && <label>Баллы студента<input key={component.id + "/" + (score?.version ?? 0)} aria-label={"Баллы: " + component.name} type="number" min="0" max={component.maximum} step="0.01" placeholder="Не выставлено" defaultValue={score?.points ?? ""} disabled={!component.id || busy || !!draft} onBlur={async e => {
+          const points = e.target.value === "" ? null : Number(e.target.value);
+          if (points === (score?.points == null ? null : Number(score.points))) return;
+          if (points !== null && (!Number.isFinite(points) || points < 0 || points > Number(component.maximum))) { setMessage("Баллы должны быть в пределах максимума работы."); return; }
+          try { await savePointScore(studentId, courseId, component.id, { points, version: Number(score?.version ?? 0), planVersion: Number(plan.data?.version) }); scores.retry(); onSaved?.(); setMessage("Баллы сохранены."); }
+          catch { setMessage("Не удалось сохранить баллы. Проверьте значение и обновите данные."); }
+        }} /></label>}
       </div>;
     })}
-    {!scored && <Button type="button" variant="outline" disabled={busy} onClick={() => setDraft({ ...value, components: [...components, { id: "", name: "Новая работа", kind: "assessment", maximum: 0, isAttendance: false }] })}>Добавить компонент</Button>}
-    <p className="muted">Посещение и работу на уроке можно добавить по одному разу. Вес одной отметки равен максимуму, делённому на число занятий по дисциплине. Если компонента нет в плане, отметки не влияют на итог.</p>
-    <p>Всего: {components.reduce((sum,x) => sum + Number(x.maximum), 0)} из 100</p>
-    <Button type="button" disabled={busy || !validPlan} onClick={() => void submitPlan()}>{busy ? "Сохраняем…" : "Сохранить план баллов"}</Button>
+    <div className="journal-file-actions"><Button type="button" variant="outline" disabled={busy} onClick={() => setDraft({ ...value, components: [...components, { id: "", name: "Новая работа", kind: "assessment", maximum: 0, isAttendance: false }] })}>Добавить компонент</Button>
+    <Button type="button" disabled={busy || !validPlan} onClick={() => void submitPlan()}>{busy ? "Сохраняем…" : "Сохранить план баллов"}</Button></div>
+    <p className="muted">Всего: <strong>{total} из 100</strong>. Если уже выставлены баллы, новый максимум должен покрывать их. Вес посещения и каждого плюса рассчитывается от общего числа занятий.</p>
     {message && <p role="status">{message}</p>}
+    <details className="academic-scoring-rules"><summary>Шкала СПбГУ и ECTS</summary><GradingScaleRules /><p>Даже при достаточных баллах за семестр требуется явка на экзамен или зачёт. Итог подтверждает преподаватель.</p></details>
   </section>;
 }

@@ -15,7 +15,8 @@ for (const width of [360, 1280]) test(`points explain works separately from fina
   await expect(page.getByRole("progressbar", { name: "Накопленные баллы" })).toHaveAttribute("value", "18");
   await expect(page.getByRole("table", { name: "Текущие оценки" })).toHaveCount(0);
   await page.getByText("Правила оценивания дисциплины", { exact: true }).click();
-  await expect(page.getByText(/Шкала перевода баллов в итоговую оценку пока не опубликована/)).toBeVisible();
+  await expect(page.getByRole("cell", {name:"90–100",exact:true})).toBeVisible();
+  await expect(page.getByText(/явка на (экзамен|зачёт) обязательна/)).toBeVisible();
   await expect(page.getByText(/Баллы за посещение предварительные/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.screenshot({ path: `test-results/points-rules-${width}.png`, fullPage: true });

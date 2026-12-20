@@ -227,7 +227,8 @@ public sealed class AcademicPerformanceTests
         var other = (await second.GetFromJsonAsync<StudentPointsDto>($"/api/academic-performance/student/courses/{courseId}/points"))!;
         Assert.Null(other.Components.Single(x => x.Id == component.Id).Points);
         var compensation = plan.Components.First(x => x.Id != component.Id).Id;
-        var changed = plan.Components.Select(x => x.Id == component.Id ? x with { Maximum = x.Maximum - 1 } : x.Id == compensation ? x with { Maximum = x.Maximum + 1 } : x).ToArray();
+        var difference = component.Maximum - 16;
+        var changed = plan.Components.Select(x => x.Id == component.Id ? x with { Maximum = 16 } : x.Id == compensation ? x with { Maximum = x.Maximum + difference } : x).ToArray();
         var locked = await staff.PutAsJsonAsync(planUrl, new SavePointPlanRequest(plan.Version, changed.Select(x => new PointComponentInput(x.Id, x.Name, x.Kind, x.Maximum, x.IsAttendance)).ToArray()));
         Assert.True(locked.StatusCode == HttpStatusCode.Conflict, $"Expected conflict, got {(int)locked.StatusCode}: {await locked.Content.ReadAsStringAsync()}");
     }
@@ -262,16 +263,22 @@ public sealed class AcademicPerformanceTests
         var imports = editable.Select((lesson, index) => {
             var row = lesson.Rows.Single(x => x.StudentId == studentId);
             return new JournalImportLesson(lesson.LessonId, lesson.Version,
-                [new(row.StudentId, row.Grade, index == 0 ? AttendanceMark.Present : AttendanceMark.Absent, null, index == 0 ? ActivityMark.Plus : ActivityMark.Minus)]);
+                [new(row.StudentId, row.Grade, index == 0 ? AttendanceMark.Present : AttendanceMark.Absent, PlusCount: index == 0 ? 3 : 0)]);
         }).ToArray();
         Assert.NotEmpty(imports);
-        Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(ownPath + "/journal/import", new JournalImportRequest(imports))).StatusCode);
+        var published = (await savedPlan.Content.ReadFromJsonAsync<CoursePointPlanDto>())!;
+        var control = published.Components.Single(x => x.Kind == "assessment");
+        Assert.Equal(HttpStatusCode.NoContent, (await teacher.PutAsJsonAsync(ownPath + "/journal/import", new JournalImportRequest(imports, [new(studentId, control.Id, 53, 0)], published.Version))).StatusCode);
         var points = (await student.GetFromJsonAsync<StudentPointsDto>($"/api/academic-performance/student/courses/{CourseId}/points"))!;
         var count = journal.Lessons.Count(x => !x.IsCancelled);
         Assert.Equal(Math.Round(20m / count, 2), points.Components.Single(x => x.Kind == "attendance").Points);
-        Assert.Equal(Math.Round(10m / count, 2), points.Components.Single(x => x.Kind == "activity").Points);
+        Assert.Equal(Math.Round(Math.Min(10m, 30m / count), 2), points.Components.Single(x => x.Kind == "activity").Points);
+        Assert.Equal(53m, points.Components.Single(x => x.Kind == "assessment").Points);
+        Assert.Equal(new DateOnly(2026, 12, 12), points.Components.Single(x => x.Kind == "assessment").Date);
         var savedJournal = (await teacher.GetFromJsonAsync<JournalResponse>(ownPath + "/journal"))!;
         Assert.Equal(ActivityMark.Plus, savedJournal.Lessons.Single(x => x.LessonId == editable[0].LessonId).Rows.Single(x => x.StudentId == studentId).Activity);
+        Assert.Equal(3, savedJournal.Lessons.Single(x => x.LessonId == editable[0].LessonId).Rows.Single(x => x.StudentId == studentId).PlusCount);
+        Assert.Equal(53m, savedJournal.Scores!.Single(x => x.StudentId == studentId && x.ComponentId == control.Id).Points);
     }
 
     [Fact]
@@ -478,6 +485,7 @@ public sealed class AcademicPerformanceTests
                     var linkedCourses = await db.Set<TeachingAssignment>().Select(a => a.CourseId).Distinct().ToArrayAsync();
                     await db.Set<AcademicResult>().Where(r => linkedCourses.Contains(r.CourseId)).ExecuteDeleteAsync();
                     await db.Set<AcademicResult>().Where(r => r.CourseId == CourseId).ExecuteDeleteAsync();
+                    await db.Set<StudentPointScore>().Where(r => r.CourseId == CourseId).ExecuteDeleteAsync();
                     foreach (var course in originalCourses)
                         db.Add(new TeachingAssignment { Id = Guid.NewGuid(), UniversityId = teacher.UniversityId,
                             TeacherUserId = teacher.Id, GroupId = course.GroupId, CourseId = course.Id });

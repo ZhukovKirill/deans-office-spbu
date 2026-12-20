@@ -66,7 +66,7 @@ export function AcademicSummary() {
                       <PointScale courseId={d.id} />
                     </Link>
                   ))}
-                  <p className="muted performance-scale-caption">Шкала F–A ориентировочная</p>
+                  <p className="muted performance-scale-caption">Шкала СПбГУ · 100 баллов</p>
                   <dl className="performance-summary-values performance-home-stats">
                     <div><dt>Сдано дисциплин</dt><dd>{summary.passed} из {summary.total}</dd></div>
                     <div><dt>Зачёты</dt><dd>{summary.credits}</dd></div>

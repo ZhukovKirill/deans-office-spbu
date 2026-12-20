@@ -383,6 +383,9 @@ namespace Dean.Api.Migrations
                     b.Property<Guid>("JournalId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("PlusCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("StudentId")
                         .IsRequired()
                         .HasMaxLength(450)
@@ -400,6 +403,8 @@ namespace Dean.Api.Migrations
                             t.HasCheckConstraint("CK_Journal_Attendance", "\"Attendance\" IN (0,1,2)");
 
                             t.HasCheckConstraint("CK_Journal_Grade", "\"Grade\" IS NULL OR \"Grade\" BETWEEN 2 AND 5");
+
+                            t.HasCheckConstraint("CK_Journal_PlusCount", "\"PlusCount\" >= 0");
                         });
                 });
 

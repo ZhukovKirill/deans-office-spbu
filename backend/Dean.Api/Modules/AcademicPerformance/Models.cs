@@ -115,5 +115,5 @@ public sealed record PointComponentInput(Guid? Id, string Name, string Kind, dec
 public sealed record SavePointPlanRequest(long Version, PointComponentInput[] Components);
 public sealed record CoursePointPlanDto(Guid CourseId, long Version, PointComponentDto[] Components);
 public sealed record PointComponentDto(Guid Id, string Name, string Kind, decimal Maximum, bool IsAttendance, DateOnly? Date = null);
-public sealed record SavePointScoreRequest(decimal? Points, long Version);
+public sealed record SavePointScoreRequest(decimal? Points, long Version, long? PlanVersion = null);
 public sealed record StudentPointScoreDto(Guid ComponentId, decimal? Points, long Version);

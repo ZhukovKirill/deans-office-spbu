@@ -1014,7 +1014,20 @@
 .journal-weight-notes p { margin:0; }
 .journal-assessments { display:grid; gap:8px; }
 .journal-assessments p { margin:0; }
+.journal-plan-details { border:1px solid var(--color-border); border-radius:12px; background:var(--color-surface-raised); padding:16px; }
+.journal-plan-details > summary { cursor:pointer; font-weight:650; color:var(--color-primary); }
+.journal-plan-details > .points-editor { margin-top:16px; border:0; padding:0; }
+.plan-split { display:flex; flex-wrap:wrap; gap:12px; margin:12px 0; }
+.plan-split span { display:grid; gap:4px; flex:1 1 180px; padding:12px; background:var(--color-primary-soft); border-radius:10px; }
+.grading-scale-scroll { overflow-x:auto; }
+.grading-scale-table { width:100%; min-width:380px; border-collapse:collapse; text-align:left; font-size:14px; }
+.grading-scale-table th,.grading-scale-table td { padding:8px; border-bottom:1px solid var(--color-border); }
+.point-scale-value .point-scale-letter { margin-left:8px; font-size:12px; font-weight:700; color:var(--color-primary); }
+.journal-work-matrix input,.journal-plus-control input { min-width:0; width:100%; min-height:40px; padding:8px; border:1px solid var(--color-control-border); border-radius:var(--radius-control); background:var(--color-surface-raised); color:var(--color-text); }
+.journal-plus-control { display:flex; gap:4px; align-items:center; }
+.journal-plus-control button { flex:0 0 42px; min-height:40px; padding:0; font-size:20px; }
 .journal-matrix th:not(:first-child), .journal-matrix td { width:156px; min-width:156px; max-width:156px; }
+.journal-work-matrix.journal-matrix th:not(:first-child), .journal-work-matrix.journal-matrix td { min-width:190px; width:190px; max-width:190px; }
 .journal-matrix-cell select { padding-right:20px; }
 
 .academic-score-progress { appearance:none; border:0; border-radius:8px; overflow:hidden; }
